@@ -1,0 +1,21 @@
+{
+  "name": "lms-btl2-starter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Khung thực hành Hệ CSDL BTL2 cho nhóm 5 người",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node web/src/server.cjs",
+    "setup": "node scripts/setup.mjs",
+    "todo": "node scripts/todo.mjs",
+    "test": "node --test tests/unit/starter.test.cjs",
+    "test:db": "node tests/sql/run.mjs",
+    "test:web": "node --test tests/api/web.test.mjs"
+  },
+  "dependencies": {
+    "ejs": "3.1.10",
+    "express": "5.2.1",
+    "express-session": "1.18.2",
+    "mysql2": "3.15.3"
+  }
+}

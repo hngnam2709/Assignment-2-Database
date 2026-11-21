@@ -1,0 +1,11 @@
+<%- include('partials/head') %>
+<p class="identity"><%= actor.FullName %></p>
+<div class="cards">
+<% if (actor.RoleName !== 'STAFF') { %><a href="/enrollments"><strong>Ghi danh</strong><span><%= actor.RoleName === 'ADMIN' ? 'Tìm sinh viên, đổi trạng thái và quản lý nhóm lớp.' : 'Đăng ký nhóm lớp của học kỳ.' %></span></a><% } %>
+<% if (actor.RoleName === 'STUDENT') { %>
+<a href="/assignments"><strong>Bài tập và bài nộp</strong><span>Xem hạn nộp và các lần đã gửi.</span></a>
+<a href="/grades"><strong>Điểm đã công bố</strong><span>Xem điểm từng hoạt động.</span></a>
+<% } %>
+<% if (actor.RoleName === 'STAFF') { %><a href="/grades"><strong>Chấm bài</strong><span>Bài nộp tại các lớp bạn phụ trách.</span></a><% } %>
+<% if (actor.RoleName === 'ADMIN') { %><a href="/reports"><strong>Báo cáo lớp</strong><span>Lọc sĩ số, xem điểm và tỷ lệ nộp trễ.</span></a><% } %>
+</div><%- include('partials/foot') %>

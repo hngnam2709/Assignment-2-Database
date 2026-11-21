@@ -1,0 +1,32 @@
+<%- include('partials/head') %>
+<section><h2>Đăng ký nhóm lớp</h2>
+<form method="post" action="/enrollments" class="row"><%- include('partials/token') %>
+<% if (admin) { %><label>Mã sinh viên nội bộ<input type="number" name="student" min="1" required placeholder="4"></label><% } %>
+<label>Mã nhóm lớp<input type="number" name="group" min="1" required placeholder="1001"></label>
+<button type="submit">Ghi danh</button></form></section>
+<% if (admin) { %>
+<section><h2>Danh sách ghi danh</h2>
+<form method="get" action="/enrollments" class="row">
+  <input type="hidden" name="search" value="1">
+  <label>Lớp<input type="number" min="1" name="section" placeholder="Tất cả" value="<%= q.section ?? '' %>"></label>
+  <label>Tên hoặc MSSV<input name="keyword" maxlength="120" value="<%= q.keyword || '' %>"></label>
+  <label>Trạng thái<select name="status"><option value="">Tất cả</option>
+    <% for (const s of statuses) { %><option value="<%= s %>" <%= q.status === s ? 'selected' : '' %>><%= s %></option><% } %>
+  </select></label>
+  <label>Sắp xếp<select name="sort">
+    <% for (const [v,t] of [['sql','Mặc định SQL'],['az','Tên A–Z'],['za','Tên Z–A']]) { %><option value="<%= v %>" <%= q.sort === v ? 'selected' : '' %>><%= t %></option><% } %>
+  </select></label><button type="submit">Tìm kiếm</button>
+</form>
+<% if (searched && !rows.length) { %><p class="empty">Không có sinh viên khớp bộ lọc.</p><% } %>
+<% if (rows.length) { %>
+<div class="table-wrap"><table><thead><tr><th>MSSV</th><th>Sinh viên</th><th>Lớp</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+<tbody><% for (const r of rows) { %><tr>
+<td><%= r.StudentCode %></td><td><%= r.FullName %></td><td><%= r.SectionCode %></td><td><%= r.EnrollmentStatus %></td>
+<td><div class="actions"><form method="post" action="/enrollments/<%= r.EnrollmentID %>/update"><%- include('partials/token') %>
+<select name="status" aria-label="Trạng thái mới cho <%= r.StudentCode %>"><% for (const s of statuses) { %><option <%= r.EnrollmentStatus === s ? 'selected' : '' %>><%= s %></option><% } %></select>
+<button>Lưu</button></form>
+<form method="post" action="/enrollments/<%= r.EnrollmentID %>/delete" data-confirm="Xóa ghi danh nhầm của cả nhóm lớp đã chọn?"><%- include('partials/token') %>
+<button class="danger">Xóa</button></form></div></td></tr><% } %>
+</tbody></table></div>
+<% } %></section>
+<% } %><%- include('partials/foot') %>

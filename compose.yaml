@@ -1,0 +1,52 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: lms
+      MYSQL_USER: lms_app
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Run node scripts/setup.mjs}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Run node scripts/setup.mjs}
+      TZ: UTC
+    command: ["--default-time-zone=+00:00", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - lms_data:/var/lib/mysql
+      - ./db/00_database.sql:/docker-entrypoint-initdb.d/00_database.sql:ro
+      - ./db/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db/02_routines_enrollment.sql:/docker-entrypoint-initdb.d/02_routines_enrollment.sql:ro
+      - ./db/03_routines_reports.sql:/docker-entrypoint-initdb.d/03_routines_reports.sql:ro
+      - ./db/04_triggers.sql:/docker-entrypoint-initdb.d/080_triggers.sql:ro
+      - ./db/05_functions.sql:/docker-entrypoint-initdb.d/05_functions.sql:ro
+      - ./db/06_workflows.sql:/docker-entrypoint-initdb.d/06_workflows.sql:ro
+      - ./db/07_sample.sql:/docker-entrypoint-initdb.d/070_sample.sql:ro
+      - ./local/08_demo_accounts.sql:/docker-entrypoint-initdb.d/071_demo_accounts.sql:ro
+      - ./db/07_seed.sql:/docker-entrypoint-initdb.d/072_seed.sql:ro
+      - ./db/09_permissions.sql:/docker-entrypoint-initdb.d/09_permissions.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=TCP -h127.0.0.1 -ulms_app -N -D lms -e 'SELECT COUNT(*) FROM v_Login' >/dev/null"]
+      start_period: 35s
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: lms_app
+      DB_PASSWORD: ${DB_PASSWORD:?Run node scripts/setup.mjs}
+      DB_NAME: lms
+      SESSION_SECRET: ${SESSION_SECRET:?Run node scripts/setup.mjs}
+      PORT: 3000
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    volumes:
+      - ./web:/app/web:ro
+    command: ["node", "--watch", "web/src/server.cjs"]
+volumes:
+  lms_data: {}

@@ -1,0 +1,8 @@
+<%- include('partials/head') %>
+<section class="login"><form method="post" action="/login" class="stack">
+  <%- include('partials/token') %>
+  <label>Email<input type="email" name="email" required autocomplete="username" placeholder="student@lms.test"></label>
+  <label>Mật khẩu<input type="password" name="password" required autocomplete="current-password" maxlength="256"></label>
+  <button type="submit">Đăng nhập</button>
+</form></section>
+<%- include('partials/foot') %>
