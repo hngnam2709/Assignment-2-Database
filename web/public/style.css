@@ -40,3 +40,4 @@ th { background: #f0f4ef; }
 .result { font-size: 1.4rem; }
 :focus-visible { outline: 3px solid #c98c2a; outline-offset: 2px; }
 @media(max-width: 600px) { .bar, main { padding-left: 14px; padding-right: 14px; } .bar { gap: 10px; padding-top: 10px; padding-bottom: 10px; } .row label { width: 100%; } section { padding: 14px; } nav { gap: 10px; } }
+.notice{background:#e8f4ea;border:1px solid #8bbf95;border-radius:6px;padding:.6rem .9rem;margin:0 0 1rem}

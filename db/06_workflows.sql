@@ -72,7 +72,392 @@ WHERE e.StudentID = p_ActorID AND e.EnrollmentStatus <> 'WITHDRAWN' AND g.IsPubl
 ORDER BY g.GradedAt DESC, g.GradeID DESC$$
 
 -- TODO(T07/TV02) Thống nhất chính sách nhóm, ngoại lệ sĩ số và point-in-time khi khóa nhiều lớp.
--- TODO(T04/TV01) Bổ sung routine quản trị user/môn và tạo đầy đủ các subtype theo D04.
+-- T04/TV01: routine quản trị user/môn/lớp/trưởng khoa và tạo hoạt động đánh giá nằm ở khối sp_Admin_* / sp_Create* bên dưới.
 -- TODO(T21/TV04) Bổ sung đường ghi quiz và feedback, kiểm quyền và vòng cha/con.
+
+-- =====================================================================
+-- T04/TV01 · Routine quản trị và phân công (RB02, RB05–08, RB18, D04). Actor luôn từ session phía server.
+-- Mỗi routine giữ transaction của nó; ghi cha + subtype trong cùng giao dịch (ISA total, TC05).
+-- =====================================================================
+DROP PROCEDURE IF EXISTS sp_Internal_RequireAdmin$$
+CREATE PROCEDURE sp_Internal_RequireAdmin(IN p_ActorID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Ok INT UNSIGNED DEFAULT 0;
+  IF p_ActorID IS NOT NULL THEN
+    SELECT COUNT(*) INTO v_Ok FROM Admin a JOIN UserAccount u ON u.UserID = a.UserID
+     WHERE a.UserID = p_ActorID AND u.AccountStatus = 'ACTIVE' FOR SHARE;
+  END IF;
+  IF v_Ok = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_Admin_CreateUser$$
+CREATE PROCEDURE sp_Admin_CreateUser(IN p_ActorID INT UNSIGNED, IN p_UserType VARCHAR(10), IN p_Email VARCHAR(254),
+  IN p_PasswordHash VARCHAR(255), IN p_FullName VARCHAR(120), IN p_AvatarURL VARCHAR(500),
+  IN p_FacultyID INT UNSIGNED, IN p_StudentCode VARCHAR(24))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE v_UserID INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_UserType IS NULL OR p_UserType NOT IN ('STUDENT','STAFF','ADMIN')
+     OR p_Email IS NULL OR TRIM(p_Email) = '' OR p_PasswordHash IS NULL OR p_PasswordHash = ''
+     OR p_FullName IS NULL OR TRIM(p_FullName) = ''
+     OR (p_UserType = 'STUDENT' AND (p_StudentCode IS NULL OR TRIM(p_StudentCode) = ''))
+     OR (p_UserType IN ('STUDENT','STAFF') AND p_FacultyID IS NULL) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  IF p_UserType IN ('STUDENT','STAFF') THEN
+    SELECT COUNT(*) INTO v_Cnt FROM Faculty WHERE FacultyID = p_FacultyID FOR SHARE;
+    IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM UserAccount WHERE Email = p_Email FOR SHARE;
+  IF v_Cnt > 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:EMAIL_EXISTS'; END IF;
+  IF p_UserType = 'STUDENT' THEN
+    SELECT COUNT(*) INTO v_Cnt FROM Student WHERE StudentCode = p_StudentCode FOR SHARE;
+    IF v_Cnt > 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:STUDENT_CODE_EXISTS'; END IF;
+  END IF;
+  INSERT INTO UserAccount (Email, FullName, AvatarURL, PasswordHash, AccountStatus, LastAccessAt)
+  VALUES (p_Email, p_FullName, COALESCE(NULLIF(p_AvatarURL, ''), '/avatar.svg'), p_PasswordHash, 'ACTIVE', UTC_TIMESTAMP());
+  SET v_UserID = LAST_INSERT_ID();
+  IF p_UserType = 'STUDENT' THEN INSERT INTO Student (UserID, FacultyID, StudentCode) VALUES (v_UserID, p_FacultyID, p_StudentCode);
+  ELSEIF p_UserType = 'STAFF' THEN INSERT INTO Staff (UserID, FacultyID) VALUES (v_UserID, p_FacultyID);
+  ELSE INSERT INTO Admin (UserID) VALUES (v_UserID);
+  END IF;
+  COMMIT;
+  SELECT v_UserID AS UserID, p_UserType AS UserType;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_Admin_SetAccountStatus$$
+CREATE PROCEDURE sp_Admin_SetAccountStatus(IN p_ActorID INT UNSIGNED, IN p_UserID INT UNSIGNED, IN p_Status VARCHAR(10))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_UserID IS NULL OR p_Status IS NULL OR p_Status NOT IN ('ACTIVE','LOCKED','DISABLED') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT'; END IF;
+  SELECT UserID INTO v_Id FROM UserAccount WHERE UserID = p_UserID FOR UPDATE;
+  IF v_Id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  -- Không cho Admin tự khóa/vô hiệu hóa chính mình (tránh mất toàn bộ quyền quản trị).
+  IF p_UserID = p_ActorID AND p_Status <> 'ACTIVE' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION'; END IF;
+  UPDATE UserAccount SET AccountStatus = p_Status WHERE UserID = p_UserID;
+  COMMIT;
+  SELECT p_UserID AS UserID, p_Status AS AccountStatus;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_Admin_CreateCourse$$
+CREATE PROCEDURE sp_Admin_CreateCourse(IN p_ActorID INT UNSIGNED, IN p_CourseCode VARCHAR(20), IN p_CourseName VARCHAR(160),
+  IN p_Credits TINYINT UNSIGNED, IN p_FacultyID INT UNSIGNED, IN p_TheoryName VARCHAR(120), IN p_PracticeName VARCHAR(120))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE v_CourseID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Theory INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Practice INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_CourseCode IS NULL OR TRIM(p_CourseCode) = '' OR p_CourseName IS NULL OR TRIM(p_CourseName) = ''
+     OR p_Credits IS NULL OR p_Credits < 1 OR p_FacultyID IS NULL OR p_TheoryName IS NULL OR TRIM(p_TheoryName) = '' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM Faculty WHERE FacultyID = p_FacultyID FOR SHARE;
+  IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM Course WHERE CourseCode = p_CourseCode FOR SHARE;
+  IF v_Cnt > 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:COURSE_CODE_EXISTS'; END IF;
+  INSERT INTO Course (CourseCode, CourseName, Credits, FacultyID, AdminID) VALUES (p_CourseCode, p_CourseName, p_Credits, p_FacultyID, p_ActorID);
+  SET v_CourseID = LAST_INSERT_ID();
+  -- RB06: THEORY luôn được tạo cùng môn; PRACTICE tùy chọn và chỉ sau THEORY.
+  INSERT INTO CourseComponent (CourseID, ComponentType, ComponentName) VALUES (v_CourseID, 'THEORY', p_TheoryName);
+  SET v_Theory = LAST_INSERT_ID();
+  IF p_PracticeName IS NOT NULL AND TRIM(p_PracticeName) <> '' THEN
+    INSERT INTO CourseComponent (CourseID, ComponentType, ComponentName) VALUES (v_CourseID, 'PRACTICE', p_PracticeName);
+    SET v_Practice = LAST_INSERT_ID();
+  END IF;
+  COMMIT;
+  SELECT v_CourseID AS CourseID, v_Theory AS TheoryComponentID, v_Practice AS PracticeComponentID;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_Admin_UpdateCourse$$
+CREATE PROCEDURE sp_Admin_UpdateCourse(IN p_ActorID INT UNSIGNED, IN p_CourseID INT UNSIGNED, IN p_CourseName VARCHAR(160),
+  IN p_Credits TINYINT UNSIGNED, IN p_FacultyID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_CourseID IS NULL OR p_CourseName IS NULL OR TRIM(p_CourseName) = '' OR p_Credits IS NULL OR p_Credits < 1 OR p_FacultyID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  SELECT CourseID INTO v_Id FROM Course WHERE CourseID = p_CourseID FOR UPDATE;
+  IF v_Id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM Faculty WHERE FacultyID = p_FacultyID FOR SHARE;
+  IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  UPDATE Course SET CourseName = p_CourseName, Credits = p_Credits, FacultyID = p_FacultyID, AdminID = p_ActorID WHERE CourseID = p_CourseID;
+  COMMIT;
+  SELECT p_CourseID AS CourseID;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_Admin_AddComponent$$
+CREATE PROCEDURE sp_Admin_AddComponent(IN p_ActorID INT UNSIGNED, IN p_CourseID INT UNSIGNED, IN p_Type VARCHAR(10), IN p_Name VARCHAR(120))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_CourseID IS NULL OR p_Type IS NULL OR p_Type NOT IN ('THEORY','PRACTICE') OR p_Name IS NULL OR TRIM(p_Name) = '' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT'; END IF;
+  SELECT CourseID INTO v_Id FROM Course WHERE CourseID = p_CourseID FOR UPDATE;
+  IF v_Id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  INSERT INTO CourseComponent (CourseID, ComponentType, ComponentName) VALUES (p_CourseID, p_Type, p_Name);  -- trigger RB06
+  SET v_Id = LAST_INSERT_ID();
+  COMMIT;
+  SELECT v_Id AS ComponentID;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_Admin_DeleteComponent$$
+CREATE PROCEDURE sp_Admin_DeleteComponent(IN p_ActorID INT UNSIGNED, IN p_ComponentID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_ComponentID IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT'; END IF;
+  SELECT ComponentID INTO v_Id FROM CourseComponent WHERE ComponentID = p_ComponentID FOR UPDATE;
+  IF v_Id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM CourseSection WHERE ComponentID = p_ComponentID FOR SHARE;
+  IF v_Cnt > 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_DELETE_HAS_HISTORY'; END IF;
+  DELETE FROM CourseComponent WHERE ComponentID = p_ComponentID;   -- trigger RB06 chặn THEORY
+  COMMIT;
+  SELECT p_ComponentID AS ComponentID;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_Admin_CreateSection$$
+CREATE PROCEDURE sp_Admin_CreateSection(IN p_ActorID INT UNSIGNED, IN p_ComponentID INT UNSIGNED, IN p_SemesterID INT UNSIGNED,
+  IN p_SectionCode VARCHAR(32), IN p_Capacity INT UNSIGNED, IN p_DayOfWeek TINYINT UNSIGNED, IN p_StartTime TIME, IN p_EndTime TIME,
+  IN p_RoomCode VARCHAR(32), IN p_InstructorID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_ComponentID IS NULL OR p_SemesterID IS NULL OR p_SectionCode IS NULL OR TRIM(p_SectionCode) = '' OR p_Capacity IS NULL OR p_Capacity < 1
+     OR p_DayOfWeek IS NULL OR p_DayOfWeek NOT BETWEEN 1 AND 7 OR p_StartTime IS NULL OR p_EndTime IS NULL OR p_StartTime >= p_EndTime
+     OR p_RoomCode IS NULL OR TRIM(p_RoomCode) = '' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM CourseComponent WHERE ComponentID = p_ComponentID FOR SHARE;
+  IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM Semester WHERE SemesterID = p_SemesterID FOR SHARE;
+  IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  IF p_InstructorID IS NOT NULL THEN
+    SELECT COUNT(*) INTO v_Cnt FROM Staff t JOIN UserAccount u ON u.UserID = t.UserID
+     WHERE t.UserID = p_InstructorID AND u.AccountStatus = 'ACTIVE' FOR SHARE;
+    IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND:INSTRUCTOR'; END IF;
+  END IF;
+  SELECT COUNT(*) INTO v_Cnt FROM CourseSection WHERE ComponentID = p_ComponentID AND SemesterID = p_SemesterID AND SectionCode = p_SectionCode FOR SHARE;
+  IF v_Cnt > 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:SECTION_CODE_EXISTS'; END IF;
+  INSERT INTO CourseSection (ComponentID, SemesterID, PrimaryInstructorID, SectionCode, Capacity, SectionStatus, DayOfWeek, StartTime, EndTime, RoomCode)
+  VALUES (p_ComponentID, p_SemesterID, p_InstructorID, p_SectionCode, p_Capacity, 'OPEN', p_DayOfWeek, p_StartTime, p_EndTime, p_RoomCode);  -- trigger RB05
+  SET v_Id = LAST_INSERT_ID();
+  COMMIT;
+  SELECT v_Id AS SectionID;
+END$$
+
+-- RB02: giảng viên tự nhận lớp CHƯA có giảng viên chính. Khóa Semester rồi CourseSection theo thứ tự cố định;
+-- hai phiên cùng nhận một lớp thì phiên sau thấy lớp đã có người và nhận E_ALREADY_ASSIGNED.
+DROP PROCEDURE IF EXISTS sp_ClaimSection$$
+CREATE PROCEDURE sp_ClaimSection(IN p_ActorID INT UNSIGNED, IN p_SectionID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE v_Semester INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Section INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Current INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  IF p_ActorID IS NULL OR p_SectionID IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT'; END IF;
+  START TRANSACTION;
+  SELECT COUNT(*) INTO v_Cnt FROM Staff t JOIN UserAccount u ON u.UserID = t.UserID
+   WHERE t.UserID = p_ActorID AND u.AccountStatus = 'ACTIVE' FOR SHARE;
+  IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN'; END IF;
+  SELECT SemesterID INTO v_Semester FROM CourseSection WHERE SectionID = p_SectionID;
+  IF v_Semester IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  SELECT SemesterID INTO v_Semester FROM Semester WHERE SemesterID = v_Semester FOR UPDATE;
+  SELECT SectionID, PrimaryInstructorID INTO v_Section, v_Current FROM CourseSection WHERE SectionID = p_SectionID FOR UPDATE;
+  IF v_Section IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  IF v_Current IS NOT NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_ALREADY_ASSIGNED'; END IF;
+  UPDATE CourseSection SET PrimaryInstructorID = p_ActorID WHERE SectionID = p_SectionID;   -- trigger RB05 kiểm trùng giờ
+  COMMIT;
+  SELECT p_SectionID AS SectionID, p_ActorID AS PrimaryInstructorID;
+END$$
+
+-- Đường duy nhất để đổi/gỡ giảng viên chính đã có: Admin active, ghi qua biến phiên @lms_reassign_section.
+DROP PROCEDURE IF EXISTS sp_Admin_ReassignInstructor$$
+CREATE PROCEDURE sp_Admin_ReassignInstructor(IN p_ActorID INT UNSIGNED, IN p_SectionID INT UNSIGNED, IN p_NewInstructorID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE v_Semester INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Section INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    SET @lms_reassign_section = NULL;
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_SectionID IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT'; END IF;
+  SELECT SemesterID INTO v_Semester FROM CourseSection WHERE SectionID = p_SectionID;
+  IF v_Semester IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  IF p_NewInstructorID IS NOT NULL THEN
+    SELECT COUNT(*) INTO v_Cnt FROM Staff t JOIN UserAccount u ON u.UserID = t.UserID
+     WHERE t.UserID = p_NewInstructorID AND u.AccountStatus = 'ACTIVE' FOR SHARE;
+    IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND:INSTRUCTOR'; END IF;
+  END IF;
+  SELECT SemesterID INTO v_Semester FROM Semester WHERE SemesterID = v_Semester FOR UPDATE;
+  SELECT SectionID INTO v_Section FROM CourseSection WHERE SectionID = p_SectionID FOR UPDATE;
+  SET @lms_reassign_section = p_SectionID;
+  UPDATE CourseSection SET PrimaryInstructorID = p_NewInstructorID WHERE SectionID = p_SectionID;
+  SET @lms_reassign_section = NULL;
+  COMMIT;
+  SELECT p_SectionID AS SectionID, p_NewInstructorID AS PrimaryInstructorID;
+END$$
+
+-- RB18: ghi nhận/gỡ trưởng khoa. Kiểm quyền Admin; trigger Faculty/Staff và FK ghép bảo vệ phía dưới.
+DROP PROCEDURE IF EXISTS sp_Admin_SetFacultyHead$$
+CREATE PROCEDURE sp_Admin_SetFacultyHead(IN p_ActorID INT UNSIGNED, IN p_FacultyID INT UNSIGNED, IN p_HeadID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  CALL sp_Internal_RequireAdmin(p_ActorID);
+  IF p_FacultyID IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT'; END IF;
+  SELECT FacultyID INTO v_Id FROM Faculty WHERE FacultyID = p_FacultyID FOR UPDATE;
+  IF v_Id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  IF p_HeadID IS NOT NULL THEN
+    SET v_Id = NULL;
+    SELECT UserID INTO v_Id FROM Staff WHERE UserID = p_HeadID FOR UPDATE;
+    IF v_Id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND:STAFF'; END IF;
+  END IF;
+  UPDATE Faculty SET HeadID = p_HeadID WHERE FacultyID = p_FacultyID;
+  COMMIT;
+  SELECT p_FacultyID AS FacultyID, p_HeadID AS HeadID;
+END$$
+
+-- Tạo hoạt động đánh giá: cha Assessment + subtype trong một giao dịch (ISA total/disjoint, TC05).
+DROP PROCEDURE IF EXISTS sp_Internal_RequireInstructor$$
+CREATE PROCEDURE sp_Internal_RequireInstructor(IN p_ActorID INT UNSIGNED, IN p_SectionID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Cnt INT UNSIGNED DEFAULT 0;
+  DECLARE v_Section INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Instructor INT UNSIGNED DEFAULT NULL;
+  IF p_ActorID IS NOT NULL THEN
+    SELECT COUNT(*) INTO v_Cnt FROM Staff t JOIN UserAccount u ON u.UserID = t.UserID
+     WHERE t.UserID = p_ActorID AND u.AccountStatus = 'ACTIVE' FOR SHARE;
+  END IF;
+  IF v_Cnt = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN'; END IF;
+  SELECT SectionID, PrimaryInstructorID INTO v_Section, v_Instructor FROM CourseSection WHERE SectionID = p_SectionID FOR SHARE;
+  IF v_Section IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND'; END IF;
+  IF NOT (v_Instructor <=> p_ActorID) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN'; END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_CreateAssignment$$
+CREATE PROCEDURE sp_CreateAssignment(IN p_ActorID INT UNSIGNED, IN p_SectionID INT UNSIGNED, IN p_Title VARCHAR(180), IN p_Description TEXT,
+  IN p_MaxScore DECIMAL(8,2), IN p_MaxAttempts INT UNSIGNED, IN p_OpenDate DATETIME, IN p_DueDate DATETIME, IN p_AllowLate BOOLEAN)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  IF p_SectionID IS NULL OR p_Title IS NULL OR TRIM(p_Title) = '' OR p_MaxScore IS NULL OR p_MaxScore <= 0
+     OR (p_MaxAttempts IS NOT NULL AND p_MaxAttempts < 1) OR p_OpenDate IS NULL OR p_DueDate IS NULL OR p_OpenDate >= p_DueDate THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  START TRANSACTION;
+  CALL sp_Internal_RequireInstructor(p_ActorID, p_SectionID);
+  INSERT INTO Assessment (SectionID, StaffID, Title, Description, CreatedAt, MaxScore, MaxAttempts)
+  VALUES (p_SectionID, p_ActorID, p_Title, COALESCE(p_Description, ''), UTC_TIMESTAMP(), p_MaxScore, p_MaxAttempts);
+  SET v_Id = LAST_INSERT_ID();
+  INSERT INTO Assignment (AssessmentID, OpenDate, DueDate, AllowLateSubmission) VALUES (v_Id, p_OpenDate, p_DueDate, COALESCE(p_AllowLate, FALSE));
+  COMMIT;
+  SELECT v_Id AS AssessmentID;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_CreateQuiz$$
+CREATE PROCEDURE sp_CreateQuiz(IN p_ActorID INT UNSIGNED, IN p_SectionID INT UNSIGNED, IN p_Title VARCHAR(180), IN p_Description TEXT,
+  IN p_MaxScore DECIMAL(8,2), IN p_MaxAttempts INT UNSIGNED, IN p_OpenTime DATETIME, IN p_CloseTime DATETIME, IN p_DurationMinutes INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Id INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  IF p_SectionID IS NULL OR p_Title IS NULL OR TRIM(p_Title) = '' OR p_MaxScore IS NULL OR p_MaxScore <= 0
+     OR (p_MaxAttempts IS NOT NULL AND p_MaxAttempts < 1) OR p_OpenTime IS NULL OR p_CloseTime IS NULL OR p_OpenTime >= p_CloseTime
+     OR p_DurationMinutes IS NULL OR p_DurationMinutes < 1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  START TRANSACTION;
+  CALL sp_Internal_RequireInstructor(p_ActorID, p_SectionID);
+  INSERT INTO Assessment (SectionID, StaffID, Title, Description, CreatedAt, MaxScore, MaxAttempts)
+  VALUES (p_SectionID, p_ActorID, p_Title, COALESCE(p_Description, ''), UTC_TIMESTAMP(), p_MaxScore, p_MaxAttempts);
+  SET v_Id = LAST_INSERT_ID();
+  INSERT INTO Quiz (AssessmentID, OpenTime, CloseTime, DurationMinutes) VALUES (v_Id, p_OpenTime, p_CloseTime, p_DurationMinutes);
+  COMMIT;
+  SELECT v_Id AS AssessmentID;
+END$$
 
 DELIMITER ;

@@ -10,7 +10,7 @@
   <% if (actor.RoleName !== 'STAFF') { %><a href="/enrollments">Ghi danh</a><% } %>
   <% if (actor.RoleName === 'STUDENT') { %><a href="/assignments">Bài tập</a><% } %>
   <% if (actor.RoleName !== 'ADMIN') { %><a href="/grades"><%= actor.RoleName === 'STAFF' ? 'Chấm bài' : 'Điểm' %></a><% } %>
-  <% if (actor.RoleName === 'ADMIN') { %><a href="/reports">Báo cáo</a><% } %>
+  <% if (actor.RoleName === 'ADMIN') { %><a href="/reports">Báo cáo</a><a href="/admin">Quản trị</a><% } %>
 </nav>
 <form method="post" action="/logout"><%- include('token') %><button class="plain" type="submit">Đăng xuất</button></form>
 <% } %></div></header>

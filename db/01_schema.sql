@@ -1,7 +1,12 @@
 USE lms;
 -- DDL nền cho 22 quan hệ gốc, theo BTL1 tr.14–15. Hai bảng nhóm trước Enrollment là phương án G0.
--- TODO(T01/TV01) Chốt D01–D06 trong docs/rb-matrix.md với các chủ nghiệp vụ.
--- TODO(T02/TV01) Đối chiếu từng miền, khóa và FK với mapping v02. Ghi quyết định và test.
+-- T01/TV01: D01–D06 ghi ở docs/rb-matrix.md.
+-- T02/TV01: đã đối chiếu 22 bảng gốc với mapping BTL1 tr.14–15. Thay đổi so với khung ban đầu:
+--   (1) Staff UNIQUE(UserID,FacultyID) + FK ghép Faculty(HeadID,FacultyID) → Staff: RB18 bằng FK (xem bên dưới).
+--   (2) Semester: UNIQUE(AcademicYear,TermNo), CHECK TermNo 1–3.
+--   (3) CourseSection: UNIQUE(ComponentID,SemesterID,SectionCode).
+--   (4) Feedback: UNIQUE(FeedbackID,SubmissionID) + FK ghép cha→con cùng bài nộp (RB16, vế "cùng bài").
+-- Không đổi tên cột/kiểu dữ liệu nên 07_sample.sql, seed và web chạy nguyên.
 CREATE TABLE UserAccount (
   UserID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   Email VARCHAR(254) NOT NULL UNIQUE,
@@ -27,6 +32,7 @@ CREATE TABLE Student (
 CREATE TABLE Staff (
   UserID INT UNSIGNED PRIMARY KEY,
   FacultyID INT UNSIGNED NOT NULL,
+  UNIQUE (UserID, FacultyID),  -- đích của FK ghép Faculty(HeadID, FacultyID)
   FOREIGN KEY (UserID) REFERENCES UserAccount(UserID),
   FOREIGN KEY (FacultyID) REFERENCES Faculty(FacultyID)
 );
@@ -34,9 +40,12 @@ CREATE TABLE Admin (
   UserID INT UNSIGNED PRIMARY KEY,
   FOREIGN KEY (UserID) REFERENCES UserAccount(UserID)
 );
-ALTER TABLE Faculty ADD CONSTRAINT fk_faculty_head FOREIGN KEY (HeadID) REFERENCES Staff(UserID);
--- TODO(T04/TV01) RB18: xử lý việc chọn và chuyển khoa của trưởng khoa, xem TC06.
--- TODO(T04/TV01) Total/disjoint UserAccount và Assessment: đường ghi nguyên tử và khóa khi đổi loại.
+-- RB18 (T02/T04): FK ghép buộc trưởng khoa phải là Staff CÙNG khoa. HeadID NULL thì FK không kiểm (khoa chưa có trưởng).
+-- UNIQUE(HeadID) ở Faculty: một cán bộ chỉ đứng đầu một khoa. Đổi Staff.FacultyID của trưởng khoa đang tại chức bị FK
+-- chặn (lỗi 1451); muốn chuyển khoa phải gỡ HeadID trước. Vòng Faculty–Staff: tạo khoa (HeadID NULL) → Staff → gán HeadID.
+ALTER TABLE Faculty ADD CONSTRAINT fk_faculty_head FOREIGN KEY (HeadID, FacultyID) REFERENCES Staff(UserID, FacultyID);
+-- Total/disjoint UserAccount và Assessment (T04): trigger ở 04_triggers.sql, ghi cha+con nguyên tử ở 06_workflows.sql;
+-- view v_ISA_Violations (cuối file) liệt kê mọi trạng thái vi phạm, kỳ vọng 0 hàng.
 
 CREATE TABLE Semester (
   SemesterID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -44,6 +53,8 @@ CREATE TABLE Semester (
   TermNo TINYINT UNSIGNED NOT NULL,
   StartDate DATE NOT NULL,
   EndDate DATE NOT NULL,
+  UNIQUE (AcademicYear, TermNo),
+  CHECK (TermNo BETWEEN 1 AND 3),
   CHECK (StartDate < EndDate)
 );
 CREATE TABLE Course (
@@ -76,6 +87,7 @@ CREATE TABLE CourseSection (
   StartTime TIME NOT NULL, EndTime TIME NOT NULL,
   RoomCode VARCHAR(32) NOT NULL,
   CHECK (StartTime < EndTime),
+  UNIQUE (ComponentID, SemesterID, SectionCode),
   FOREIGN KEY (ComponentID) REFERENCES CourseComponent(ComponentID),
   FOREIGN KEY (SemesterID) REFERENCES Semester(SemesterID),
   FOREIGN KEY (PrimaryInstructorID) REFERENCES Staff(UserID)
@@ -206,7 +218,9 @@ CREATE TABLE Feedback (
   ParentFeedbackID INT UNSIGNED NULL, Content TEXT NOT NULL, CreatedAt DATETIME NOT NULL,
   FOREIGN KEY (SubmissionID) REFERENCES Submission(SubmissionID),
   FOREIGN KEY (UserID) REFERENCES UserAccount(UserID),
-  FOREIGN KEY (ParentFeedbackID) REFERENCES Feedback(FeedbackID)
+  UNIQUE (FeedbackID, SubmissionID),
+  -- RB16: phản hồi cha phải cùng SubmissionID. Chống vòng khi UPDATE ParentFeedbackID: trigger T21/TV04.
+  FOREIGN KEY (ParentFeedbackID, SubmissionID) REFERENCES Feedback(FeedbackID, SubmissionID)
 );
 -- View dành cho đăng nhập. Fail closed nếu user bị thiếu hoặc trùng subtype.
 CREATE VIEW v_Login AS
@@ -218,3 +232,22 @@ LEFT JOIN Admin a ON a.UserID = u.UserID
 LEFT JOIN Staff t ON t.UserID = u.UserID
 LEFT JOIN Student s ON s.UserID = u.UserID
 WHERE ((a.UserID IS NOT NULL) + (t.UserID IS NOT NULL) + (s.UserID IS NOT NULL)) = 1;
+
+-- T04/TV01: đối soát ISA. Mọi dòng trả về là một vi phạm total (thiếu subtype) hoặc disjoint (nhiều subtype). Kỳ vọng 0 hàng.
+CREATE VIEW v_ISA_Violations AS
+SELECT 'UserAccount' AS ParentTable, u.UserID AS ParentID,
+       IF(((s.UserID IS NOT NULL) + (t.UserID IS NOT NULL) + (a.UserID IS NOT NULL)) = 0, 'MISSING_SUBTYPE', 'MULTIPLE_SUBTYPES') AS Problem
+FROM UserAccount u
+LEFT JOIN Student s ON s.UserID = u.UserID LEFT JOIN Staff t ON t.UserID = u.UserID LEFT JOIN Admin a ON a.UserID = u.UserID
+WHERE ((s.UserID IS NOT NULL) + (t.UserID IS NOT NULL) + (a.UserID IS NOT NULL)) <> 1
+UNION ALL
+SELECT 'Assessment', x.AssessmentID,
+       IF(((g.AssessmentID IS NOT NULL) + (q.AssessmentID IS NOT NULL)) = 0, 'MISSING_SUBTYPE', 'MULTIPLE_SUBTYPES')
+FROM Assessment x
+LEFT JOIN Assignment g ON g.AssessmentID = x.AssessmentID LEFT JOIN Quiz q ON q.AssessmentID = x.AssessmentID
+WHERE ((g.AssessmentID IS NOT NULL) + (q.AssessmentID IS NOT NULL)) <> 1;
+
+-- T04/TV01: môn thiếu THEORY (RB06). Kỳ vọng 0 hàng.
+CREATE VIEW v_Course_MissingTheory AS
+SELECT c.CourseID, c.CourseCode FROM Course c
+WHERE NOT EXISTS (SELECT 1 FROM CourseComponent k WHERE k.CourseID = c.CourseID AND k.ComponentType = 'THEORY');

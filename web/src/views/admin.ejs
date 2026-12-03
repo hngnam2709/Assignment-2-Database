@@ -1,0 +1,28 @@
+<%- include('partials/head') %>
+<% if (message) { %><p class="notice" role="status"><%= message %></p><% } %>
+<section><h2>Khóa / mở khóa tài khoản</h2>
+<form method="post" action="/admin/accounts/status" class="row"><%- include('partials/token') %>
+<label>Mã tài khoản<input type="number" name="user" min="1" required></label>
+<label>Trạng thái<select name="status"><% for (const s of accountStatuses) { %><option><%= s %></option><% } %></select></label>
+<button type="submit">Áp dụng</button></form>
+<p class="empty">Phiên đang mở của tài khoản bị khóa mất hiệu lực ở yêu cầu kế tiếp. Admin không tự khóa chính mình.</p></section>
+<section><h2>Tạo tài khoản</h2>
+<form method="post" action="/admin/accounts" class="row"><%- include('partials/token') %>
+<label>Loại<select name="type"><% for (const t of userTypes) { %><option><%= t %></option><% } %></select></label>
+<label>Email<input type="email" name="email" maxlength="254" required></label>
+<label>Họ tên<input name="fullName" maxlength="120" required></label>
+<label>Mật khẩu (≥ 8 ký tự)<input type="password" name="password" minlength="8" maxlength="256" required autocomplete="new-password"></label>
+<label>Mã khoa (sinh viên, cán bộ)<input type="number" name="faculty" min="1" placeholder="1"></label>
+<label>MSSV (sinh viên)<input name="studentCode" maxlength="24"></label>
+<button type="submit">Tạo</button></form></section>
+<section><h2>Tạo môn học</h2>
+<form method="post" action="/admin/courses" class="row"><%- include('partials/token') %>
+<label>Mã môn<input name="code" maxlength="20" required></label>
+<label>Tên môn<input name="name" maxlength="160" required></label>
+<label>Tín chỉ<input type="number" name="credits" min="1" max="20" required></label>
+<label>Mã khoa<input type="number" name="faculty" min="1" required placeholder="1"></label>
+<label>Thành phần lý thuyết<input name="theory" maxlength="120" required></label>
+<label>Thành phần thực hành (tùy chọn)<input name="practice" maxlength="120"></label>
+<button type="submit">Tạo môn</button></form>
+<p class="empty">Mỗi môn có đúng một thành phần lý thuyết và tối đa một thành phần thực hành.</p></section>
+<%- include('partials/foot') %>

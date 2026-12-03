@@ -5,6 +5,7 @@ const { authRoutes, sessionState, allow } = require('./routes/auth.cjs');
 const { enrollmentRoutes } = require('./routes/enrollments.cjs');
 const { learningRoutes } = require('./routes/learning.cjs');
 const { reportRoutes } = require('./routes/reports.cjs');
+const { adminRoutes } = require('./routes/admin.cjs');
 const { publicError } = require('./errors.cjs');
 
 function createApp(db, secret) {
@@ -23,7 +24,7 @@ function createApp(db, secret) {
     cookie: { httpOnly: true, sameSite: 'lax', maxAge: 2 * 60 * 60 * 1000 } }));
   app.use(sessionState(db), authRoutes(db));
   app.get('/', allow('ADMIN', 'STUDENT', 'STAFF'), (_req, res) => res.render('home', { title: 'Lớp học' }));
-  app.use(enrollmentRoutes(db), learningRoutes(db), reportRoutes(db));
+  app.use(enrollmentRoutes(db), learningRoutes(db), reportRoutes(db), adminRoutes(db));
   app.use((_req, res) => res.status(404).render('error', { title: 'Không tìm thấy', message: 'Đường dẫn không tồn tại.' }));
   app.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);

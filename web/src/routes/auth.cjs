@@ -1,7 +1,9 @@
 const { Router } = require('express');
 const { randomBytes } = require('node:crypto');
 const { InputError, text } = require('../input.cjs');
-const { verifyPassword } = require('../password.cjs');
+const { verifyPassword, makeDemoHash } = require('../password.cjs');
+// Băm giả để thời gian phản hồi không tiết lộ email có tồn tại hay không (RB01/D03).
+const DUMMY_HASH = makeDemoHash(randomBytes(12).toString('hex'));
 
 function allow(...roles) {
   return (req, res, next) => {
@@ -30,7 +32,9 @@ function authRoutes(db) {
   router.post('/login', async (req, res) => {
     const email = text(req.body.email, 'Email', 254);
     const row = email ? await db.login(email) : null;
-    if (row?.AccountStatus !== 'ACTIVE' || !(await verifyPassword(req.body.password, row.PasswordHash))) {
+    // Luôn băm một lần dù email không tồn tại; kiểm trạng thái sau khi băm. v_Login chỉ có user thuộc đúng một subtype.
+    const passwordOk = await verifyPassword(req.body.password, row?.PasswordHash ?? DUMMY_HASH);
+    if (!row || row.AccountStatus !== 'ACTIVE' || !passwordOk) {
       throw new InputError('Thông tin đăng nhập không hợp lệ hoặc tài khoản đang bị khóa.', 401);
     }
     await new Promise((resolve, reject) => req.session.regenerate(err => err ? reject(err) : resolve()));
@@ -39,7 +43,9 @@ function authRoutes(db) {
     res.redirect(303, '/');
   });
   router.post('/logout', (req, res, next) => req.session.destroy(err => err ? next(err) : res.clearCookie('lms.sid').redirect(303, '/login')));
-  // TODO(T05/TV01) Kiểm thử RB01 với hai phiên thật và hoàn thiện quyền quản trị tài khoản/môn.
+  // T05/TV01 · RB01: mỗi yêu cầu (sessionState) nạp lại actor từ v_Login và hủy phiên nếu không còn ACTIVE, nên phiên cũ của
+  // tài khoản vừa bị khóa bị đẩy về /login trước khi tới bất kỳ route ghi nào. Actor luôn lấy từ req.actor, không từ form.
+  // RB07/RB08: quyền Admin được kiểm lại trong DB bởi sp_Admin_* (routes/admin.cjs), nên ẩn nút ở giao diện không phải biện pháp bảo vệ duy nhất.
   return router;
 }
 module.exports = { authRoutes, sessionState, allow };

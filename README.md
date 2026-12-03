@@ -26,7 +26,7 @@ Khi `db` hiện `healthy` và `web` hiện `Up`, mở **http://localhost:3000**.
 
 | Người | Mở đầu tiên | Phần SQL tự viết |
 |---|---|---|
-| TV01 | [Schema](db/01_schema.sql) và [ghi danh](db/02_routines_enrollment.sql) | Rà 22 bảng gốc, ràng buộc, viết `sp_Enrollment_Delete` |
+| TV01 | [Schema](db/01_schema.sql), [ghi danh](db/02_routines_enrollment.sql), [trigger](db/04_triggers.sql), [workflow](db/06_workflows.sql) | Rà 22 bảng gốc và ràng buộc, `sp_Enrollment_Delete`, ISA/RB06/RB05/RB18, `sp_Admin_*`, đăng nhập và quản trị (`auth.cjs`, `admin.cjs`) |
 | TV02 | [Ghi danh](db/02_routines_enrollment.sql) và [luồng nộp bài](db/06_workflows.sql) | `sp_Enrollment_Insert`, `sp_Enrollment_Update`, `sp_SubmitAssignment` |
 | TV03 | [Dữ liệu mẫu](db/07_seed.sql) và [truy vấn](db/03_routines_reports.sql) | Hai procedure SELECT cho danh sách và báo cáo. Bổ sung ≥5 hàng mỗi bảng |
 | TV04 | [Trigger](db/04_triggers.sql) | Kiểm tra bài nộp, tính `Assignment.SubmissionCount`, bổ sung các kiểm tra liên bảng |
@@ -63,3 +63,27 @@ Khi `db` hiện `healthy` và `web` hiện `Up`, mở **http://localhost:3000**.
 **Phạm vi khung**. DDL đã có 22 bảng từ BTL1 và 2 bảng nhóm lớp đề xuất cho RB04. Các hàm/triggers chấm điểm còn `TODO`. D01–D06, trọng số tổng kết, ngoại lệ sĩ số/lịch và upload file thật chờ nhóm chốt. Form nộp mẫu nhận liên kết HTTPS và metadata tệp. Mã đăng nhập dùng session bộ nhớ phục vụ demo cục bộ.
 
 **Tài liệu bài**. “Mô tả BTL2 (1).docx”, mục 1–3, và báo cáo BTL1 tr. 10–15. Kế hoạch, bài nộp và kết quả test của nhóm ở [Notion LMS BTL2](https://app.notion.com/p/41c79e9c5cb4811eb039d3e4fb87b2c6).
+
+## Dựng sạch và nghiệm thu
+
+**Phiên bản.** Node.js ≥ 22; MySQL 8.4 (image `mysql:8.4` trong Compose); Docker Compose v2. Múi giờ DB và web là UTC.
+
+**Thứ tự nạp SQL** (Compose tự chạy khi volume còn trống): `00_database` → `01_schema` → `02_routines_enrollment` → `03_routines_reports` → `05_functions` → `06_workflows` → `070_sample` → `071_demo_accounts` (tạo cục bộ bởi `setup.mjs`) → `072_seed` → `080_triggers` → `09_permissions`. Trigger nạp sau dữ liệu mẫu, nên seed không bị trigger chặn; mọi dữ liệu thêm sau đó đều đi qua trigger.
+
+**Từ máy sạch** (mật khẩu demo là `DEMO_PASSWORD` trong `.env` vừa sinh, mỗi máy một giá trị; `.env` và `local/` không đưa vào gói nộp):
+
+```sh
+node scripts/setup.mjs                  # tạo .env, hash tài khoản demo
+docker compose down -v                  # chỉ khi muốn bỏ DB cũ; schema đổi thì bắt buộc dựng volume mới
+docker compose up --build -d
+docker compose ps                       # db healthy, web Up
+npm test                                # kiểm khung, không cần DB
+npm run test:db                         # toàn bộ 44 case; mã thoát 0 khi tất cả PASS
+npm run test:web                        # HTTP đăng nhập thật theo vai trò
+node tests/sql/run.mjs TV01             # case của TV01 (TC10 cần web đang chạy)
+node scripts/evidence-tv01.mjs          # log hợp lệ/biên/lỗi trước–sau → docs/report/evidence-TV01.md
+```
+
+Thử theo từng bước: đăng nhập `admin@lms.test`, `staff@lms.test`, `student@lms.test`; Admin mở **Quản trị** để khóa/mở khóa tài khoản và tạo môn. Nếu `docker compose ps` báo `db` không healthy, xem `docker compose logs --tail=80 db` để biết file SQL nào lỗi.
+
+**Nộp bài.** Gói nộp gồm SQL (`db/`), hướng dẫn này, báo cáo (`docs/report/README.md` và `docs/report/evidence-TV01.md`), log `test-results/*.json` và mã commit/PR ghi trong báo cáo. Kiểm trước khi nộp: `node tests/sql/run.mjs TC44` (không có secret trong gói, đủ 5/5 người trong `docs/contributions.md`, runner trả mã thoát đúng khi expected sai).

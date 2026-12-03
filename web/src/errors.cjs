@@ -16,7 +16,14 @@ const messages = {
   E_LATE_NOT_ALLOWED: [409, 'Đã hết hạn và bài tập không cho nộp muộn.'],
   E_ATTEMPT_LIMIT: [409, 'Đã đạt giới hạn số lần nộp.'],
   E_SCORE_RANGE: [422, 'Điểm nằm ngoài khoảng từ 0 đến điểm tối đa.'],
-  E_INVALID_TRANSITION: [409, 'Không thể chuyển sang trạng thái đã chọn.']
+  E_INVALID_TRANSITION: [409, 'Không thể chuyển sang trạng thái đã chọn.'],
+  E_SCHEDULE_CONFLICT: [409, 'Trùng lịch học của giảng viên hoặc trùng phòng trong cùng học kỳ.'],
+  E_ALREADY_ASSIGNED: [409, 'Lớp đã có giảng viên phụ trách chính.'],
+  E_THEORY_REQUIRED: [409, 'Mỗi môn học phải có đúng một thành phần lý thuyết.'],
+  E_DUPLICATE_COMPONENT: [409, 'Môn học đã có thành phần cùng loại.'],
+  E_ISA_VIOLATION: [409, 'Bản ghi phải thuộc đúng một loại (không được thiếu hoặc trùng loại).'],
+  E_FACULTY_MISMATCH: [409, 'Trưởng khoa phải là cán bộ công tác tại chính khoa đó.'],
+  E_ALREADY_HEAD: [409, 'Cán bộ này đã là trưởng khoa của một khoa khác.']
 };
 function publicError(error) {
   if (error instanceof InputError) return { status: error.status, message: error.message };

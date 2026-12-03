@@ -1,35 +1,65 @@
 # Sổ quyết định và 18 ràng buộc
 
-Trong cột bằng chứng nhóm điền commit/test sau khi chạy. Các chọn lựa dưới đây giúp mọi file dùng chung chữ ký và fixture.
+Các chọn lựa dưới đây giúp mọi file dùng chung chữ ký và fixture. Cập nhật tài liệu này cùng lúc với SQL khi một quyết định đổi.
 
-| Mục G0 | Phương án dùng trong starter | Phần cần chốt |
+## Quyết định dùng chung D01–D06
+
+Trạng thái: **Chốt** khi mọi bên phụ thuộc dùng cùng một cách tính; **Đang dùng** khi starter/TV01 đã cài nhưng chủ phần còn lại chưa xác nhận; **Chờ** khi chưa có phương án nào được cài. Cột "Ảnh hưởng" liệt kê bảng/hàm và TestID cần chạy lại nếu quyết định đổi.
+
+| Mục | Giá trị đang dùng | Phương án chưa chốt | TV phụ trách | Bảng / hàm chịu ảnh hưởng | Ca thử | Trạng thái |
+|---|---|---|---|---|---|---|
+| D01 | `Assignment.SubmissionCount` bằng `COUNT(*)` các dòng `Submission` của bài tập đó, **kể cả DRAFT và từng lần nộp lại**. Đây là cột dẫn xuất do trigger giữ; nguồn chuẩn khi đối soát luôn là `COUNT(*)`. | Khi đổi `DueDate`/`MaxAttempts` sau khi đã có bài nộp: giữ nguyên bài cũ hay xét lại (hiện chỉ ghi nhận, không xét lại). Cách xử lý dữ liệu lịch sử khi backfill. | TV04 (trigger T20, đối soát T24) | `Assignment`, `Submission`, `tr_Submission_*`, `sp_SubmitAssignment` | TC29, TC30, TC31, TC32 | Đang dùng |
+| D02 | `SectionGroup` + `SectionGroupMember` lưu nhóm lớp ghép sẵn; `Enrollment.GroupID` lưu nhóm đã đăng ký; FK ghép của `Enrollment` buộc `(GroupID, SectionID)` thuộc `SectionGroupMember`. Đăng ký/xóa/đổi trạng thái luôn theo **cả nhóm**. | (1) Mỗi nhóm đúng một lớp THEORY + tối đa một lớp PRACTICE cùng môn/học kỳ: hiện chưa có ràng buộc DB, chỉ do `sp_Enrollment_Insert` kiểm. (2) Môn bắt buộc thực hành. (3) Trọng số điểm tổng kết chung của môn (chưa có thực thể lưu điểm tổng kết, đúng như BTL1 mục 2). | TV01 + TV02 | `SectionGroup`, `SectionGroupMember`, `Enrollment`, `sp_Enrollment_Insert/Update/Delete` | TC11, TC14, TC15, TC16, TC17, TC42 | Đang dùng |
+| D03 | `UserAccount.PasswordHash` dạng `scrypt$salt$key`. `ActorID` **chỉ lấy từ session** đã xác thực; mỗi yêu cầu nạp lại actor từ `v_Login` và hủy phiên nếu không còn `ACTIVE`. Đăng nhập luôn băm một lần để không lộ email tồn tại. Quyền Admin kiểm lại trong DB (`sp_Admin_*`, `sp_Enrollment_Delete`), không chỉ ở giao diện. | Session lưu trong bộ nhớ (chỉ phục vụ demo cục bộ); chưa có đổi/đặt lại mật khẩu, giới hạn số lần đăng nhập sai. | TV01 | `UserAccount`, `v_Login`, `sp_TouchLogin`, `routes/auth.cjs`, `routes/admin.cjs` | TC10, TC41 | **Chốt** (TV01 đã cài, chờ TV02 review) |
+| D04 | Mỗi subtype có khóa chính kiêm FK tới cha. **Disjoint**: trigger `tr_*_ISA_BI/BU/BD` chặn gắn subtype thứ hai, đổi khóa hoặc xóa subtype. **Total**: MySQL không có ràng buộc hoãn, nên bảo đảm bằng (a) web chỉ gọi procedure (`lms_app` chỉ có `SELECT` trên `v_Login` và `EXECUTE`, xem `09_permissions.sql`), (b) `sp_Admin_CreateUser`, `sp_CreateAssignment`, `sp_CreateQuiz` ghi cha + subtype trong một giao dịch, (c) view `v_ISA_Violations` đối soát (kỳ vọng 0 hàng). Tài khoản/hoạt động chỉ khóa hoặc hủy, **không xóa**. Biến phiên `@lms_maintenance = 1` chỉ dùng để dọn dữ liệu thử. | DML trực tiếp bằng quyền cao (root) vẫn có thể để lại một cha thiếu subtype giữa hai câu lệnh; view đối soát là lớp phát hiện. | TV01 | `UserAccount`, `Student/Staff/Admin`, `Assessment`, `Assignment/Quiz`, `v_ISA_Violations`, `sp_Admin_CreateUser`, `sp_Create*` | TC05 | **Chốt** (TV01 đã cài, chờ TV02 review) |
+| D05 | Fixture và mọi kiểm tra hiện tại dùng sức chứa và lịch **bình thường, không có ngoại lệ**. Lớp `CANCELLED` không chiếm lịch. | Đề xuất: **chỉ Admin active** được cấp ngoại lệ; bằng chứng lưu ở bảng mới `SectionException(ExceptionID, SectionID, ExceptionType ENUM('CAPACITY','SHARED_ROOM','SHARED_INSTRUCTOR'), ExtraCapacity, Reason, GrantedBy → Admin, GrantedAt)`; `sp_Enrollment_Insert` cộng `ExtraCapacity`, trigger lịch bỏ qua cặp lớp có ngoại lệ chung. **Chưa cài**, cần TV02 xác nhận. | TV02 (quyết định), TV01 (trigger lịch) | `CourseSection`, `tr_CourseSection_Schedule_*`, `sp_Enrollment_Insert` | TC08, TC13 | Chờ |
+| D06 | Điểm công bố nằm ở `Grade` (một dòng cho mỗi cặp `(EnrollmentID, AssessmentID)`); `Submission.Score` và `QuizAttempt.Score` là điểm từng lượt. | Lượt nào cấp điểm cho `Grade`: đề xuất **lượt SUBMITTED mới nhất** (phương án khác: điểm cao nhất, lượt đầu). Đồng bộ `Submission.Score` và `Grade` trong cùng transaction của `sp_GradeSubmission`; quiz tương tự cho `QuizAttempt`. | TV05 | `Grade`, `Submission`, `QuizAttempt`, `sp_GradeSubmission`, `fn_AvgPublishedScore` | TC28, TC37 | Chờ |
+
+### Quy ước mã lỗi bổ sung (T04/T05)
+
+Thông điệp `E_*` đặt trong `MESSAGE_TEXT` với `SQLSTATE '45000'`, có thể kèm hậu tố `:CHI_TIET`. Web lấy phần trước dấu `:` để ánh xạ trong `web/src/errors.cjs`.
+
+| Mã | HTTP | Khi nào |
 |---|---|---|
-| D01 | Assignment.SubmissionCount đếm số dòng Submission, kể cả draft và từng lần nộp lại | TV04 hoàn thiện trigger INSERT/DELETE/UPDATE khi đổi cha, đối chiếu COUNT |
-| D02 | SectionGroup, SectionGroupMember và Enrollment.GroupID lưu đúng nhóm đã đăng ký | TV01/02 xác nhận ghép LT/TH, môn bắt buộc thực hành, trọng số tổng kết chung |
-| D03 | UserAccount.PasswordHash với scrypt. ActorID từ session đã xác thực | TV01 kiểm luồng khóa/mở tài khoản và các phiên đang hoạt động |
-| D04 | Mỗi subtype có khóa chính kiêm FK vào cha. v_Login chỉ nhận user thuộc đúng một subtype | TV01 bổ sung bảo đảm tổng và rời nhau ở cả UserAccount và Assessment |
-| D05 | Fixture dùng sức chứa/lịch bình thường | TV02 thống nhất cách lưu và cấp quyền ngoại lệ sĩ số hoặc phòng/lịch học chung |
-| D06 | Điểm công bố nằm ở Grade | TV05 chốt cách chọn lần nộp và đồng bộ điểm Submission/QuizAttempt trong cùng transaction |
+| `E_SCHEDULE_CONFLICT[:ROOM\|:INSTRUCTOR]` | 409 | Trùng giờ phòng hoặc giảng viên cùng học kỳ (RB05). Giáp ranh End = Start hợp lệ. |
+| `E_ALREADY_ASSIGNED` | 409 | Lớp đã có giảng viên chính, hoặc ghi đè ngoài `sp_Admin_ReassignInstructor` (RB02). |
+| `E_THEORY_REQUIRED` | 409 | Xóa/đổi THEORY, hoặc thêm PRACTICE khi môn chưa có THEORY (RB06). |
+| `E_DUPLICATE_COMPONENT` | 409 | Thành phần thứ hai cùng loại trong một môn (RB06). |
+| `E_ISA_VIOLATION[:...]` | 409 | Subtype thứ hai, đổi khóa subtype, xóa subtype (D04). |
+| `E_FACULTY_MISMATCH[:HEAD]` | 409 | Trưởng khoa không thuộc khoa đó, hoặc trưởng khoa đang tại chức mà chuyển khoa (RB18). |
+| `E_ALREADY_HEAD` | 409 | Cán bộ đã là trưởng khoa khác (RB18). |
 
-| RB | Điều phải bảo toàn | Nơi hoàn thiện | Test |
-|---|---|---|---|
-| 01 | Active mới dùng được chức năng bảo vệ | auth.cjs, quyền actor trong SQL | TC10 |
-| 02 | Lớp có tối đa một giảng viên chính, không nhận đè lúc tranh lớp | 01, 04, 06 | TC09 |
-| 03 | Không vượt Capacity trừ ngoại lệ hợp lệ, kể cả ghi danh lại | 02, transaction hai session | TC13, TC15 |
-| 04 | Nhóm lớp cùng môn/học kỳ, ghi danh nguyên nhóm, tổng kết chung | 01, 02, 06 và D02 | TC11, TC14, TC42 |
-| 05 | Không trùng giờ giảng viên/phòng, xử lý ngoại lệ học chung | 04, 06 và D05 | TC08 |
-| 06 | Đúng một THEORY và tối đa một PRACTICE | UNIQUE và routine/trigger ở 01, 04, 06 | TC07 |
-| 07 | Chỉ Admin active quản lý tài khoản | 06, auth.cjs | TC41 |
-| 08 | Chỉ Admin active tạo/sửa môn học | 06, auth.cjs | TC41 |
-| 09 | Sinh viên active và đang học đúng lớp mới được nộp/làm quiz | 04, 06 | TC23, TC34 |
-| 10 | Nộp từ thời điểm mở, sau hạn cần AllowLate | 04 | TC24, TC25, TC33 |
-| 11 | AttemptNo từ 1 tăng từng lần, không vượt giới hạn và không mất lịch sử | UNIQUE ở 01, transaction/trigger ở 04, 06 | TC26 |
-| 12 | Score trong [0, MaxScore], kiểm cả khi giảm MaxScore | 01, 04, 06 | TC28 |
-| 13 | Đúng giảng viên phụ trách mới được chấm | 06 và learning.cjs | TC37, TC39 |
-| 14 | Khung thời gian, thời lượng quiz, thứ tự mốc attempt | 01, 04 | TC04, TC34 |
-| 15 | Ghi danh và hoạt động cùng lớp, không withdrawn, một Grade cho mỗi cặp | 01, 04, 06 | TC37 |
-| 16 | Phản hồi cùng bài, đúng tác giả, chuỗi cha không có vòng | 04, 06 | TC35 |
-| 17 | Người đăng tài liệu phụ trách tất cả lớp chia sẻ | 04 | TC36 |
-| 18 | Một trưởng khoa duy nhất, công tác đúng khoa này | UNIQUE/FK ở 01 và trigger 04 | TC06 |
+### Quyết định thiết kế của TV01 (để giải thích khi vấn đáp)
+
+1. **RB18 bằng FK ghép.** `Faculty(HeadID, FacultyID) → Staff(UserID, FacultyID)` thay cho FK đơn: một ràng buộc khai báo đủ hai vế "là Staff" và "cùng khoa", `HeadID` NULL nghĩa là khoa chưa có trưởng khoa. Trigger chỉ thêm mã lỗi dễ đọc.
+2. **Khóa hàng cha trước khi kiểm tra liên bảng.** Trigger ISA khóa dòng `UserAccount`/`Assessment`; trigger lịch khóa dòng `Semester`; `sp_ClaimSection` khóa `Semester` rồi `CourseSection`. Nhờ đó hai phiên song song bị xếp hàng và phiên sau thấy kết quả của phiên trước (kiểm tra bằng `FOR SHARE`/`FOR UPDATE`, không dùng đọc nhất quán).
+3. **Xóa ghi danh theo nhóm.** Một lịch sử (Grade, Submission hoặc QuizAttempt) ở **bất kỳ** lớp nào của nhóm thì giữ cả nhóm; muốn thôi học phải dùng thao tác rút môn của T09.
+4. **Admin không tự khóa mình** (`E_INVALID_TRANSITION`) để không mất toàn bộ quyền quản trị.
+5. **Không có ngoại lệ lịch/sĩ số** cho tới khi D05 được chốt; nói rõ để không bị hiểu là đã xử lý.
+
+## 18 ràng buộc nghiệp vụ
+
+Cột "Bằng chứng" nhóm điền commit/PR và kết quả `node tests/sql/run.mjs` sau khi chạy. Ghi chú trong ngoặc cho biết nơi TV01 đã cài.
+
+| RB | Điều phải bảo toàn | Nơi hoàn thiện | Test | Bằng chứng (commit / kết quả) |
+|---|---|---|---|---|
+| 01 | Active mới dùng được chức năng bảo vệ | auth.cjs, quyền actor trong SQL | TC10 | Cài: `auth.cjs` (nạp lại actor mỗi yêu cầu), `sp_Admin_*`, `sp_Enrollment_Delete`. Commit: ____ |
+| 02 | Lớp có tối đa một giảng viên chính, không nhận đè lúc tranh lớp | 01, 04, 06 | TC09 | Cài: `sp_ClaimSection`, `tr_CourseSection_Schedule_BU` (chặn ghi đè). Commit: ____ |
+| 03 | Không vượt Capacity trừ ngoại lệ hợp lệ, kể cả ghi danh lại | 02, transaction hai session | TC13, TC15 |  |
+| 04 | Nhóm lớp cùng môn/học kỳ, ghi danh nguyên nhóm, tổng kết chung | 01, 02, 06 và D02 | TC11, TC14, TC42 |  |
+| 05 | Không trùng giờ giảng viên/phòng, xử lý ngoại lệ học chung | 04, 06 và D05 | TC08 | Cài: `tr_CourseSection_Schedule_BI/BU`, `sp_Admin_CreateSection`. Ngoại lệ D05 chưa cài. Commit: ____ |
+| 06 | Đúng một THEORY và tối đa một PRACTICE | UNIQUE và routine/trigger ở 01, 04, 06 | TC07 | Cài: `UNIQUE(CourseID, ComponentType)`, `tr_CourseComponent_*`, `sp_Admin_CreateCourse`. Commit: ____ |
+| 07 | Chỉ Admin active quản lý tài khoản | 06, auth.cjs | TC41 | Cài: `sp_Admin_SetAccountStatus`, `sp_Admin_CreateUser`, `routes/admin.cjs`. Commit: ____ |
+| 08 | Chỉ Admin active tạo/sửa môn học | 06, auth.cjs | TC41 | Cài: `sp_Admin_CreateCourse`, `sp_Admin_UpdateCourse`, `sp_Admin_AddComponent`. Commit: ____ |
+| 09 | Sinh viên active và đang học đúng lớp mới được nộp/làm quiz | 04, 06 | TC23, TC34 |  |
+| 10 | Nộp từ thời điểm mở, sau hạn cần AllowLate | 04 | TC24, TC25, TC33 |  |
+| 11 | AttemptNo từ 1 tăng từng lần, không vượt giới hạn và không mất lịch sử | UNIQUE ở 01, transaction/trigger ở 04, 06 | TC26 |  |
+| 12 | Score trong [0, MaxScore], kiểm cả khi giảm MaxScore | 01, 04, 06 | TC28 |  |
+| 13 | Đúng giảng viên phụ trách mới được chấm | 06 và learning.cjs | TC37, TC39 |  |
+| 14 | Khung thời gian, thời lượng quiz, thứ tự mốc attempt | 01, 04 | TC04, TC34 |  |
+| 15 | Ghi danh và hoạt động cùng lớp, không withdrawn, một Grade cho mỗi cặp | 01, 04, 06 | TC37 |  |
+| 16 | Phản hồi cùng bài, đúng tác giả, chuỗi cha không có vòng | 04, 06 | TC35 |  |
+| 17 | Người đăng tài liệu phụ trách tất cả lớp chia sẻ | 04 | TC36 |  |
+| 18 | Một trưởng khoa duy nhất, công tác đúng khoa này | UNIQUE/FK ở 01 và trigger 04 | TC06 | Cài: FK ghép `fk_faculty_head`, `UNIQUE(HeadID)`, `tr_Faculty_Head_*`, `tr_Staff_Faculty_BU`, `sp_Admin_SetFacultyHead`. Commit: ____ |
 
 Các số 01–06 chỉ file SQL tương ứng trong thư mục `db/`. Với điều kiện trên một hàng, ưu tiên `CHECK / NOT NULL / UNIQUE / FK`. Với quy tắc liên bảng, liệt kê các DML có thể gây vi phạm ở cả bảng con và bảng cha.

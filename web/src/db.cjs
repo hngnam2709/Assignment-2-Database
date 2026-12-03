@@ -32,7 +32,10 @@ function createDatabase(env) {
     staffInbox: actor => call('CALL sp_StaffInbox(?)', [actor]),
     published: actor => call('CALL sp_MyPublishedGrades(?)', [actor]),
     submit: (actor, assignment, files) => call('CALL sp_SubmitAssignment(?, ?, ?)', [actor, assignment, JSON.stringify(files)]),
-    grade: (actor, submission, score, publish) => call('CALL sp_GradeSubmission(?, ?, ?, ?)', [actor, submission, score, publish])
+    grade: (actor, submission, score, publish) => call('CALL sp_GradeSubmission(?, ?, ?, ?)', [actor, submission, score, publish]),
+    createUser: (actor, type, email, hash, name, avatar, faculty, code) => call('CALL sp_Admin_CreateUser(?, ?, ?, ?, ?, ?, ?, ?)', [actor, type, email, hash, name, avatar, faculty, code]),
+    setAccountStatus: (actor, user, status) => call('CALL sp_Admin_SetAccountStatus(?, ?, ?)', [actor, user, status]),
+    createCourse: (actor, code, name, credits, faculty, theory, practice) => call('CALL sp_Admin_CreateCourse(?, ?, ?, ?, ?, ?, ?)', [actor, code, name, credits, faculty, theory, practice])
   };
 }
 module.exports = { createDatabase };
