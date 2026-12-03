@@ -13,6 +13,8 @@ Dùng MySQL 8.4 với Node, Express, mysql2 và EJS. Giữ đúng thứ tự tha
 | `fn_LateSubmissionRate` | student, section | Trả % lượt SUBMITTED trễ. Đúng hạn được tính vào mẫu số, loại DRAFT. Cả hai hàm trả NULL khi tập rỗng |
 | `sp_SubmitAssignment` | actor, assignment, files JSON | Lưu nhiều tệp trong một lần nộp, trả SubmissionID và AttemptNo. Ví dụ JSON `[{"FileName":"bai.sql","FileURL":"https://example.org/bai.sql","FileSize":128}]` |
 | `sp_GradeSubmission` | actor, submission, score, publish | Giảng viên chính, điểm hợp lệ. Ghi Submission và Grade cùng giao dịch, trả GradeID, Score, IsPublished |
+| `sp_StartQuizAttempt`, `sp_FinishQuizAttempt` | actor, quiz / actor, attempt | Tạo lượt bằng giờ UTC máy chủ, trả AttemptID và AttemptNo. Kết thúc lượt của chính actor, trả AttemptID và FinishedAt. |
+| `sp_CreateFeedback`, `sp_UpdateFeedback` | actor, submission, parent hoặc NULL, content / actor, feedback, parent hoặc NULL, content | Kiểm quyền, quan hệ cha cùng bài và vòng tổ tiên. Trả FeedbackID. |
 
 Report chỉ SELECT. Web truyền biến qua placeholder. Mọi INSERT/UPDATE/DELETE của màn hình ghi danh phải đi qua ba procedure. Mã actor lấy từ session phía server. Đầu vào cho procedure và các SELECT chức năng vẫn cần validate trong DB.
 
@@ -22,7 +24,7 @@ Report chỉ SELECT. Web truyền biến qua placeholder. Mọi INSERT/UPDATE/DE
 - Trạng thái ghi danh `ACTIVE / WITHDRAWN / COMPLETED`. Trạng thái nộp `DRAFT / SUBMITTED`. Mọi DATETIME là UTC.
 - Mã lỗi gửi từ SQL dùng `SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_CAPACITY_FULL'`. Các mã và thông báo tiếng Việt ở [errors.cjs](../web/src/errors.cjs). Thêm mã cùng lúc ở SQL, web và test.
 - Mỗi routine ghi giữ transaction của nó. Khóa hàng theo thứ tự xác định, xử lý lỗi bằng ROLLBACK/RESIGNAL, COMMIT toàn bộ. Kiểm ca hai session độc lập cho RB03 và RB11.
-- Thứ tự Compose là schema → procedure/hàm → dữ liệu demo → hash login → seed bài tập → trigger và backfill → quyền lms_app. Trong DB mới, seed ban đầu chạy trước khi cài trigger, nên phải kiểm tính hợp lệ bằng test. Sau khi cài, các trigger nghiệp vụ còn TODO sẽ trả lỗi rõ khi ghi vào Submission.
+- Thứ tự Compose là schema → procedure/hàm → dữ liệu demo → hash login → seed bài tập → trigger và backfill → quyền lms_app. Trong DB mới, seed ban đầu chạy trước khi cài trigger, nên phải kiểm tính hợp lệ bằng test. Kiểm bộ đếm sau backfill bằng TC32 và lệnh demo.
 - Account ứng dụng chỉ SELECT trên v_Login và EXECUTE routine. SQL của nhóm không cần bật quyền ghi bảng cho account web.
 - Tổng điểm môn (RB04) là quyết định riêng của nhóm. Điểm % từ function thống kê hoạt động đã công bố có ý nghĩa khác.
 

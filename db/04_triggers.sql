@@ -2,40 +2,179 @@ USE lms;
 DELIMITER $$
 
 -- Câu 2.2. Cài sau seed trong Compose để TV03 có thể xây fixture trước TV04.
--- Các stub từ chối giao dịch liên quan cho tới khi tự viết xong. SQLSTATE khác lỗi nghiệp vụ thật.
+-- Các trigger bảo vệ đường ghi trực tiếp và các procedure dùng chung.
 DROP TRIGGER IF EXISTS tr_Submission_Validate_BI$$
 CREATE TRIGGER tr_Submission_Validate_BI BEFORE INSERT ON Submission FOR EACH ROW
 BEGIN
-  -- TODO(T19/TV04) Kiểm đúng lớp đang học và tài khoản active (RB09), OpenDate/DueDate/AllowLate (RB10), attempt và MaxScore (RB11–12).
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T19:tr_Submission_Validate_BI';
+  DECLARE v_OpenDate DATETIME DEFAULT NULL;
+  DECLARE v_DueDate DATETIME DEFAULT NULL;
+  DECLARE v_AllowLate BOOLEAN DEFAULT FALSE;
+  DECLARE v_SectionID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollmentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxAttempts INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxScore DECIMAL(8,2) DEFAULT NULL;
+
+  SELECT a.OpenDate, a.DueDate, a.AllowLateSubmission,
+        assessment.SectionID, assessment.MaxAttempts, assessment.MaxScore
+    INTO v_OpenDate, v_DueDate, v_AllowLate,
+        v_SectionID, v_MaxAttempts, v_MaxScore
+  FROM Assignment AS a
+  JOIN Assessment AS assessment
+    ON assessment.AssessmentID = a.AssessmentID
+  WHERE a.AssessmentID = NEW.AssignmentID
+  FOR SHARE OF assessment;
+
+  IF v_OpenDate IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'E_NOT_FOUND';
+  END IF;
+
+  SELECT e.EnrollmentID INTO v_EnrollmentID
+  FROM Enrollment AS e
+  JOIN UserAccount AS u ON u.UserID = e.StudentID
+  WHERE e.StudentID = NEW.StudentID
+    AND e.SectionID = v_SectionID
+    AND e.EnrollmentStatus = 'ACTIVE'
+    AND u.AccountStatus = 'ACTIVE'
+  FOR SHARE;
+
+  IF v_EnrollmentID IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+
+  IF NEW.SubmittedAt < v_OpenDate THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'E_SUBMISSION_NOT_OPEN';
+  END IF;
+
+  IF NEW.SubmissionStatus = 'SUBMITTED'
+    AND NEW.SubmittedAt > v_DueDate
+    AND v_AllowLate = FALSE THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'E_LATE_NOT_ALLOWED';
+  END IF;
+
+  IF v_MaxAttempts IS NOT NULL AND NEW.AttemptNo > v_MaxAttempts THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'E_ATTEMPT_LIMIT';
+  END IF;
+
+  IF NEW.Score IS NOT NULL
+    AND (NEW.Score < 0 OR NEW.Score > v_MaxScore) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'E_SCORE_RANGE';
+  END IF;
 END$$
 
 DROP TRIGGER IF EXISTS tr_Submission_Validate_BU$$
 CREATE TRIGGER tr_Submission_Validate_BU BEFORE UPDATE ON Submission FOR EACH ROW
 BEGIN
-  -- TODO(T19/TV04) Xét OLD và NEW. Phân biệt sửa điểm của bài đã nộp với đổi người/bài/thời điểm; bảo vệ lịch sử.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T19:tr_Submission_Validate_BU';
+  DECLARE v_OpenDate DATETIME DEFAULT NULL;
+  DECLARE v_DueDate DATETIME DEFAULT NULL;
+  DECLARE v_AllowLate BOOLEAN DEFAULT FALSE;
+  DECLARE v_SectionID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollmentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxAttempts INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxScore DECIMAL(8,2) DEFAULT NULL;
+
+  SELECT a.OpenDate, a.DueDate, a.AllowLateSubmission,
+        assessment.SectionID, assessment.MaxAttempts, assessment.MaxScore
+    INTO v_OpenDate, v_DueDate, v_AllowLate,
+        v_SectionID, v_MaxAttempts, v_MaxScore
+  FROM Assignment AS a
+  JOIN Assessment AS assessment
+    ON assessment.AssessmentID = a.AssessmentID
+  WHERE a.AssessmentID = NEW.AssignmentID
+  FOR SHARE OF assessment;
+
+  IF v_OpenDate IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND';
+  END IF;
+
+  -- Chấm điểm được phép trên lượt đã gửi. Một lượt gửi lại phải là dòng mới.
+  IF OLD.SubmissionStatus = 'SUBMITTED'
+     AND (NEW.AssignmentID <> OLD.AssignmentID
+          OR NEW.StudentID <> OLD.StudentID
+          OR NEW.AttemptNo <> OLD.AttemptNo
+          OR NEW.SubmittedAt <> OLD.SubmittedAt
+          OR NEW.SubmissionStatus <> OLD.SubmissionStatus) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION';
+  END IF;
+
+  IF NEW.AssignmentID <> OLD.AssignmentID
+     OR NEW.SubmittedAt <> OLD.SubmittedAt
+     OR NEW.SubmissionStatus <> OLD.SubmissionStatus
+     OR NEW.StudentID <> OLD.StudentID
+     OR NEW.AttemptNo <> OLD.AttemptNo THEN
+
+    SELECT e.EnrollmentID INTO v_EnrollmentID
+    FROM Enrollment AS e
+    JOIN UserAccount AS u ON u.UserID = e.StudentID
+    WHERE e.StudentID = NEW.StudentID
+      AND e.SectionID = v_SectionID
+      AND e.EnrollmentStatus = 'ACTIVE'
+      AND u.AccountStatus = 'ACTIVE'
+    FOR SHARE;
+
+    IF v_EnrollmentID IS NULL THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'E_FORBIDDEN';
+    END IF;
+
+    IF NEW.SubmittedAt < v_OpenDate THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'E_SUBMISSION_NOT_OPEN';
+    END IF;
+
+    IF NEW.SubmissionStatus = 'SUBMITTED'
+       AND NEW.SubmittedAt > v_DueDate
+       AND v_AllowLate = FALSE THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'E_LATE_NOT_ALLOWED';
+    END IF;
+
+    IF v_MaxAttempts IS NOT NULL AND NEW.AttemptNo > v_MaxAttempts THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'E_ATTEMPT_LIMIT';
+    END IF;
+  END IF;
+
+  IF NEW.Score IS NOT NULL
+    AND (NEW.Score < 0 OR NEW.Score > v_MaxScore) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'E_SCORE_RANGE';
+  END IF;
 END$$
 
 DROP TRIGGER IF EXISTS tr_Submission_Count_AI$$
 CREATE TRIGGER tr_Submission_Count_AI AFTER INSERT ON Submission FOR EACH ROW
 BEGIN
-  -- TODO(T20/TV04) Tăng bộ đếm của NEW.AssignmentID kể cả bản nháp theo D01.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T20:tr_Submission_Count_AI';
+  UPDATE Assignment
+  SET SubmissionCount = SubmissionCount + 1
+  WHERE AssessmentID = NEW.AssignmentID;
 END$$
 
 DROP TRIGGER IF EXISTS tr_Submission_Count_AD$$
 CREATE TRIGGER tr_Submission_Count_AD AFTER DELETE ON Submission FOR EACH ROW
 BEGIN
-  -- TODO(T20/TV04) Giảm bộ đếm của OLD.AssignmentID theo đúng số dòng.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T20:tr_Submission_Count_AD';
+  UPDATE Assignment
+  SET SubmissionCount = SubmissionCount - 1
+  WHERE AssessmentID = OLD.AssignmentID;
 END$$
 
 DROP TRIGGER IF EXISTS tr_Submission_Count_AU$$
 CREATE TRIGGER tr_Submission_Count_AU AFTER UPDATE ON Submission FOR EACH ROW
 BEGIN
-  -- TODO(T20/TV04) Chỉ chuyển bộ đếm khi AssignmentID đổi, không đổi khi chỉ chấm điểm hoặc đổi trạng thái.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T20:tr_Submission_Count_AU';
+  IF OLD.AssignmentID <> NEW.AssignmentID THEN
+    UPDATE Assignment
+    SET SubmissionCount = SubmissionCount - 1
+    WHERE AssessmentID = OLD.AssignmentID;
+
+    UPDATE Assignment
+    SET SubmissionCount = SubmissionCount + 1
+    WHERE AssessmentID = NEW.AssignmentID;
+  END IF;
 END$$
 
 -- Khởi tạo đúng counter khi cài trigger sau dữ liệu mẫu. Chạy khi DB thực hành không có người đang ghi.
@@ -43,7 +182,196 @@ UPDATE Assignment a SET SubmissionCount = (
   SELECT COUNT(*) FROM Submission s WHERE s.AssignmentID = a.AssessmentID
 )$$
 
--- TODO(T21/TV04) Thêm trigger QuizAttempt/Feedback; kiểm INSERT/UPDATE và thay đổi bảng cha theo ma trận RB.
+-- T19/T21: chặn chỉnh cha làm sai lớp hoặc miền điểm của dữ liệu đã ghi.
+DROP TRIGGER IF EXISTS tr_Assessment_TV04_BU$$
+CREATE TRIGGER tr_Assessment_TV04_BU BEFORE UPDATE ON Assessment FOR EACH ROW
+BEGIN
+  IF NEW.SectionID <> OLD.SectionID AND (
+    EXISTS (SELECT 1 FROM Submission WHERE AssignmentID = OLD.AssessmentID FOR SHARE)
+    OR EXISTS (SELECT 1 FROM QuizAttempt WHERE QuizID = OLD.AssessmentID FOR SHARE)
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION';
+  END IF;
+
+  IF NEW.MaxScore < OLD.MaxScore AND (
+    EXISTS (SELECT 1 FROM Submission
+            WHERE AssignmentID = OLD.AssessmentID AND Score > NEW.MaxScore FOR SHARE)
+    OR EXISTS (SELECT 1 FROM QuizAttempt
+               WHERE QuizID = OLD.AssessmentID AND Score > NEW.MaxScore FOR SHARE)
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_SCORE_RANGE';
+  END IF;
+
+  IF NEW.MaxAttempts IS NOT NULL
+     AND NOT (NEW.MaxAttempts <=> OLD.MaxAttempts)
+     AND EXISTS (SELECT 1 FROM QuizAttempt
+                 WHERE QuizID = OLD.AssessmentID AND AttemptNo > NEW.MaxAttempts FOR SHARE) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_ATTEMPT_LIMIT';
+  END IF;
+END$$
+
+-- T21: đường ghi quiz dùng chung kiểm tra cho INSERT và UPDATE.
+DROP TRIGGER IF EXISTS tr_QuizAttempt_Validate_BI$$
+DROP TRIGGER IF EXISTS tr_QuizAttempt_Validate_BU$$
+DROP PROCEDURE IF EXISTS sp_Internal_ValidateQuizAttempt$$
+CREATE PROCEDURE sp_Internal_ValidateQuizAttempt(
+  IN p_QuizID INT UNSIGNED, IN p_StudentID INT UNSIGNED, IN p_AttemptNo INT UNSIGNED,
+  IN p_StartedAt DATETIME, IN p_FinishedAt DATETIME, IN p_Score DECIMAL(8,2),
+  IN p_NewAttempt BOOLEAN, IN p_CheckAccess BOOLEAN)
+BEGIN
+  DECLARE v_SectionID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollmentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_LastAttempt INT UNSIGNED;
+  DECLARE v_OpenTime DATETIME;
+  DECLARE v_CloseTime DATETIME;
+  DECLARE v_Duration INT UNSIGNED;
+  DECLARE v_MaxAttempts INT UNSIGNED;
+  DECLARE v_MaxScore DECIMAL(8,2);
+
+  SELECT a.SectionID, q.OpenTime, q.CloseTime, q.DurationMinutes, a.MaxAttempts, a.MaxScore
+    INTO v_SectionID, v_OpenTime, v_CloseTime, v_Duration, v_MaxAttempts, v_MaxScore
+  FROM Quiz q JOIN Assessment a ON a.AssessmentID = q.AssessmentID
+  WHERE q.AssessmentID = p_QuizID FOR SHARE;
+
+  IF v_SectionID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND';
+  END IF;
+
+  IF p_CheckAccess THEN
+    -- Một ghi danh là điểm khóa chung cho các lượt của cùng sinh viên trong lớp.
+    SELECT e.EnrollmentID INTO v_EnrollmentID
+    FROM Enrollment e JOIN UserAccount u ON u.UserID = e.StudentID
+    WHERE e.StudentID = p_StudentID AND e.SectionID = v_SectionID
+      AND e.EnrollmentStatus = 'ACTIVE' AND u.AccountStatus = 'ACTIVE'
+    FOR UPDATE OF e FOR SHARE OF u;
+    IF v_EnrollmentID IS NULL THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+    END IF;
+  END IF;
+
+  IF p_NewAttempt THEN
+    IF v_MaxAttempts IS NOT NULL AND p_AttemptNo > v_MaxAttempts THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_ATTEMPT_LIMIT';
+    END IF;
+    SELECT COALESCE(MAX(AttemptNo), 0) INTO v_LastAttempt FROM QuizAttempt
+    WHERE QuizID = p_QuizID AND StudentID = p_StudentID FOR SHARE;
+    IF p_AttemptNo <> v_LastAttempt + 1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:QUIZ_ATTEMPT_NO';
+    END IF;
+  END IF;
+
+  IF p_StartedAt < v_OpenTime OR p_StartedAt > v_CloseTime
+     OR (p_FinishedAt IS NOT NULL AND
+         (p_FinishedAt < p_StartedAt OR p_FinishedAt > v_CloseTime
+          OR p_FinishedAt > TIMESTAMPADD(MINUTE, v_Duration, p_StartedAt))) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:QUIZ_TIME';
+  END IF;
+
+  IF p_Score IS NOT NULL AND (p_Score < 0 OR p_Score > v_MaxScore) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_SCORE_RANGE';
+  END IF;
+END$$
+
+CREATE TRIGGER tr_QuizAttempt_Validate_BI BEFORE INSERT ON QuizAttempt FOR EACH ROW
+BEGIN
+  CALL sp_Internal_ValidateQuizAttempt(NEW.QuizID, NEW.StudentID, NEW.AttemptNo,
+    NEW.StartedAt, NEW.FinishedAt, NEW.Score, TRUE, TRUE);
+END$$
+
+CREATE TRIGGER tr_QuizAttempt_Validate_BU BEFORE UPDATE ON QuizAttempt FOR EACH ROW
+BEGIN
+  IF NEW.QuizID <> OLD.QuizID OR NEW.StudentID <> OLD.StudentID
+     OR NEW.AttemptNo <> OLD.AttemptNo OR NEW.StartedAt <> OLD.StartedAt
+     OR (OLD.FinishedAt IS NOT NULL AND NOT (NEW.FinishedAt <=> OLD.FinishedAt)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION';
+  END IF;
+  CALL sp_Internal_ValidateQuizAttempt(NEW.QuizID, NEW.StudentID, NEW.AttemptNo,
+    NEW.StartedAt, NEW.FinishedAt, NEW.Score, FALSE, NOT (NEW.FinishedAt <=> OLD.FinishedAt));
+END$$
+
+DROP TRIGGER IF EXISTS tr_Quiz_ProtectAttempts_BU$$
+CREATE TRIGGER tr_Quiz_ProtectAttempts_BU BEFORE UPDATE ON Quiz FOR EACH ROW
+BEGIN
+  IF (NEW.OpenTime <> OLD.OpenTime OR NEW.CloseTime <> OLD.CloseTime
+      OR NEW.DurationMinutes <> OLD.DurationMinutes) AND EXISTS (
+    SELECT 1 FROM QuizAttempt qa WHERE qa.QuizID = OLD.AssessmentID
+      AND (qa.StartedAt < NEW.OpenTime OR qa.StartedAt > NEW.CloseTime
+           OR qa.FinishedAt > NEW.CloseTime
+           OR qa.FinishedAt > TIMESTAMPADD(MINUTE, NEW.DurationMinutes, qa.StartedAt))
+    FOR SHARE
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:QUIZ_TIME';
+  END IF;
+END$$
+
+-- T21: cha phản hồi phải cùng bài nộp. Khóa bài nộp trước khi duyệt tổ tiên.
+DROP TRIGGER IF EXISTS tr_Feedback_Validate_BI$$
+DROP TRIGGER IF EXISTS tr_Feedback_Validate_BU$$
+DROP PROCEDURE IF EXISTS sp_Internal_ValidateFeedback$$
+CREATE PROCEDURE sp_Internal_ValidateFeedback(
+  IN p_FeedbackID INT UNSIGNED, IN p_SubmissionID INT UNSIGNED,
+  IN p_UserID INT UNSIGNED, IN p_ParentID INT UNSIGNED)
+BEGIN
+  DECLARE v_StudentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_InstructorID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_ActiveID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_CurrentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_NextID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_ParentSubmissionID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Remaining INT UNSIGNED;
+
+  SELECT s.StudentID, c.PrimaryInstructorID INTO v_StudentID, v_InstructorID
+  FROM Submission s
+  JOIN Assessment a ON a.AssessmentID = s.AssignmentID
+  JOIN CourseSection c ON c.SectionID = a.SectionID
+  WHERE s.SubmissionID = p_SubmissionID FOR UPDATE OF s FOR SHARE OF a, c;
+  IF v_StudentID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND';
+  END IF;
+
+  SELECT UserID INTO v_ActiveID FROM UserAccount
+  WHERE UserID = p_UserID AND AccountStatus = 'ACTIVE' FOR SHARE;
+  IF v_ActiveID IS NULL OR (p_UserID <> v_StudentID AND NOT (p_UserID <=> v_InstructorID)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+
+  IF p_ParentID IS NOT NULL THEN
+    SELECT COUNT(*) INTO v_Remaining FROM Feedback
+    WHERE SubmissionID = p_SubmissionID FOR SHARE;
+    SET v_CurrentID = p_ParentID;
+    WHILE v_CurrentID IS NOT NULL DO
+      IF v_CurrentID = p_FeedbackID THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION:FEEDBACK_CYCLE';
+      END IF;
+      SET v_ParentSubmissionID = NULL;
+      SELECT SubmissionID, ParentFeedbackID INTO v_ParentSubmissionID, v_NextID
+      FROM Feedback WHERE FeedbackID = v_CurrentID FOR SHARE;
+      IF v_ParentSubmissionID IS NULL OR v_ParentSubmissionID <> p_SubmissionID THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:FEEDBACK_PARENT';
+      END IF;
+      IF v_Remaining = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION:FEEDBACK_CYCLE';
+      END IF;
+      SET v_CurrentID = v_NextID;
+      SET v_Remaining = v_Remaining - 1;
+    END WHILE;
+  END IF;
+END$$
+
+CREATE TRIGGER tr_Feedback_Validate_BI BEFORE INSERT ON Feedback FOR EACH ROW
+BEGIN
+  CALL sp_Internal_ValidateFeedback(NEW.FeedbackID, NEW.SubmissionID, NEW.UserID, NEW.ParentFeedbackID);
+END$$
+
+CREATE TRIGGER tr_Feedback_Validate_BU BEFORE UPDATE ON Feedback FOR EACH ROW
+BEGIN
+  IF NEW.FeedbackID <> OLD.FeedbackID OR NEW.SubmissionID <> OLD.SubmissionID
+     OR NEW.UserID <> OLD.UserID THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION';
+  END IF;
+  CALL sp_Internal_ValidateFeedback(NEW.FeedbackID, NEW.SubmissionID, NEW.UserID, NEW.ParentFeedbackID);
+END$$
+
 -- TODO(T16/TV03) RB17: thêm trigger quyền đăng tài liệu vào lớp, kiểm cả chiều cập nhật uploader/giảng viên.
 -- T04/TV01: xem khối ngay bên dưới (ISA, trưởng khoa, THEORY, lịch/phân công).
 -- TODO(T27/TV05) RB12/13/15: bảo vệ Grade và thay đổi Assessment/Enrollment làm sai dữ liệu đã ghi.
