@@ -10,7 +10,7 @@ function learningRoutes(db) {
     res.render('assignments', { title: 'Bài tập và bài nộp', assignments, history });
   });
   router.post('/submissions', allow('STUDENT'), async (req, res) => {
-    // TODO(T22/TV04) Thay/đi kèm liên kết bằng upload file thật nếu nhóm chọn. Dọn file khi transaction rollback.
+    // Gửi liên kết HTTPS và metadata qua hợp đồng T10.
     await db.submit(req.actor.UserID, integer(req.body.assignment, 'Mã bài tập'), fileMetadata(req.body));
     res.redirect(303, '/assignments');
   });

@@ -73,7 +73,128 @@ ORDER BY g.GradedAt DESC, g.GradeID DESC$$
 
 -- TODO(T07/TV02) Thống nhất chính sách nhóm, ngoại lệ sĩ số và point-in-time khi khóa nhiều lớp.
 -- T04/TV01: routine quản trị user/môn/lớp/trưởng khoa và tạo hoạt động đánh giá nằm ở khối sp_Admin_* / sp_Create* bên dưới.
--- TODO(T21/TV04) Bổ sung đường ghi quiz và feedback, kiểm quyền và vòng cha/con.
+-- T21/TV04: Actor lấy từ phiên máy chủ. Trigger kiểm cả đường DML trực tiếp.
+DROP PROCEDURE IF EXISTS sp_StartQuizAttempt$$
+CREATE PROCEDURE sp_StartQuizAttempt(IN p_ActorID INT UNSIGNED, IN p_QuizID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_SectionID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollmentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_AttemptNo INT UNSIGNED;
+  DECLARE v_AttemptID INT UNSIGNED;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+
+  SELECT a.SectionID INTO v_SectionID
+  FROM Quiz q JOIN Assessment a ON a.AssessmentID = q.AssessmentID
+  WHERE q.AssessmentID = p_QuizID FOR SHARE;
+  IF v_SectionID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND';
+  END IF;
+
+  SELECT e.EnrollmentID INTO v_EnrollmentID
+  FROM Enrollment e JOIN UserAccount u ON u.UserID = e.StudentID
+  WHERE e.StudentID = p_ActorID AND e.SectionID = v_SectionID
+    AND e.EnrollmentStatus = 'ACTIVE' AND u.AccountStatus = 'ACTIVE'
+  FOR UPDATE OF e FOR SHARE OF u;
+  IF v_EnrollmentID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+
+  SELECT COALESCE(MAX(AttemptNo), 0) + 1 INTO v_AttemptNo FROM QuizAttempt
+  WHERE QuizID = p_QuizID AND StudentID = p_ActorID FOR SHARE;
+  INSERT INTO QuizAttempt (QuizID, StudentID, AttemptNo, StartedAt)
+  VALUES (p_QuizID, p_ActorID, v_AttemptNo, UTC_TIMESTAMP());
+  SET v_AttemptID = LAST_INSERT_ID();
+  COMMIT;
+  SELECT v_AttemptID AS AttemptID, v_AttemptNo AS AttemptNo;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_FinishQuizAttempt$$
+CREATE PROCEDURE sp_FinishQuizAttempt(IN p_ActorID INT UNSIGNED, IN p_AttemptID INT UNSIGNED)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_StudentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_FinishedAt DATETIME;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  SELECT StudentID, FinishedAt INTO v_StudentID, v_FinishedAt
+  FROM QuizAttempt WHERE AttemptID = p_AttemptID FOR UPDATE;
+  IF v_StudentID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND';
+  END IF;
+  IF NOT (p_ActorID <=> v_StudentID) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+  IF v_FinishedAt IS NOT NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_TRANSITION';
+  END IF;
+
+  SET v_FinishedAt = UTC_TIMESTAMP();
+  UPDATE QuizAttempt SET FinishedAt = v_FinishedAt WHERE AttemptID = p_AttemptID;
+  COMMIT;
+  SELECT p_AttemptID AS AttemptID, v_FinishedAt AS FinishedAt;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_CreateFeedback$$
+CREATE PROCEDURE sp_CreateFeedback(
+  IN p_ActorID INT UNSIGNED, IN p_SubmissionID INT UNSIGNED,
+  IN p_ParentID INT UNSIGNED, IN p_Content TEXT)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_FeedbackID INT UNSIGNED;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  IF p_Content IS NULL OR TRIM(p_Content) = '' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  INSERT INTO Feedback (SubmissionID, UserID, ParentFeedbackID, Content, CreatedAt)
+  VALUES (p_SubmissionID, p_ActorID, p_ParentID, p_Content, UTC_TIMESTAMP());
+  SET v_FeedbackID = LAST_INSERT_ID();
+  COMMIT;
+  SELECT v_FeedbackID AS FeedbackID;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_UpdateFeedback$$
+CREATE PROCEDURE sp_UpdateFeedback(
+  IN p_ActorID INT UNSIGNED, IN p_FeedbackID INT UNSIGNED,
+  IN p_ParentID INT UNSIGNED, IN p_Content TEXT)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_UserID INT UNSIGNED DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  START TRANSACTION;
+  SELECT UserID INTO v_UserID FROM Feedback WHERE FeedbackID = p_FeedbackID FOR UPDATE;
+  IF v_UserID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND';
+  END IF;
+  IF NOT (p_ActorID <=> v_UserID) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+  IF p_Content IS NULL OR TRIM(p_Content) = '' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
+  END IF;
+  UPDATE Feedback SET ParentFeedbackID = p_ParentID, Content = p_Content
+  WHERE FeedbackID = p_FeedbackID;
+  COMMIT;
+  SELECT p_FeedbackID AS FeedbackID;
+END$$
 
 -- =====================================================================
 -- T04/TV01 · Routine quản trị và phân công (RB02, RB05–08, RB18, D04). Actor luôn từ session phía server.
