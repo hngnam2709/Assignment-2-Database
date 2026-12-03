@@ -14,4 +14,8 @@ Hàm `queryRows(sql)` trả mảng các hàng, mỗi hàng là mảng chuỗi. `
 
 `node tests/sql/run.mjs` không có tham số sẽ chạy cả danh mục. Mã thoát `0` khi tất cả case đã chọn PASS, `1` khi có FAIL/TODO, `2` khi DB/đối số chưa sẵn sàng. Mỗi lần chạy lưu JSON riêng trong `test-results/`. Người chạy tải log lên dòng Notion tương ứng sau khi kiểm tra.
 
-TODO(T29/TV05) Đưa lệnh chạy vào CI khi nhóm có repo, thêm mã commit vào log và viết các assertion còn trống.
+## GitHub Actions
+
+Workflow [LMS CI/CD](../.github/workflows/ci-cd.yml) dựng MySQL 8.4 và web trên volume mới, chạy unit test, test HTTP và `node tests/sql/run.mjs --ci`. Chế độ CI báo `TODO` cho nghiệp vụ đang làm và hoãn TC02 (đủ dữ liệu seed) cùng TC44 (gói nộp) đến bước phát hành. Ca `FAIL` khác làm workflow thất bại. Log SQL có mã commit trên GitHub Actions và được lưu trong artifact.
+
+Khi một GitHub Release được công bố, workflow yêu cầu toàn bộ 44 ca SQL đạt trước khi đẩy Docker image web lên GHCR. Image dùng tag `sha-<commit>`. Tải image từ package của repo bằng tài khoản có quyền đọc. Thông tin tài khoản demo phục vụ kiểm thử được tạo trong runner.

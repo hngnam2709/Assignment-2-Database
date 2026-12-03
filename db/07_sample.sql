@@ -1,4 +1,5 @@
 USE lms;
+SET NAMES utf8mb4;
 -- Dữ liệu khởi động để đăng nhập, xem một lớp và đối chiếu ID. Chỉ chạy một lần trên DB mới.
 START TRANSACTION;
 INSERT INTO Faculty (FacultyID, FacultyName) VALUES (1, 'Khoa Máy tính');

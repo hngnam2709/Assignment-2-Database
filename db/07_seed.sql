@@ -1,4 +1,5 @@
 USE lms;
+SET NAMES utf8mb4;
 -- 07_sample.sql đã có 1 admin, 1 staff, 2 SV, 1 môn, 2 lớp, 1 nhóm, 1 assignment và 1 quiz.
 -- TODO(T13/TV03) Mỗi bảng cần ít nhất 5 hàng có nghĩa. Ba nhóm Student/Staff/Admin cần ≥15 UserAccount riêng biệt.
 -- Dùng mã mới, giữ nguyên fixture mẫu. Tạo ít nhất một lớp rỗng, một lớp đầy, trường hợp trễ/cấm trễ và điểm chưa công bố.
