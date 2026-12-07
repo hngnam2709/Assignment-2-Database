@@ -7,9 +7,11 @@ function enrollmentRoutes(db) {
   router.get('/enrollments', allow('ADMIN', 'STUDENT'), async (req, res) => {
     const admin = req.actor.RoleName === 'ADMIN';
     const searched = admin && req.query.search === '1';
-    const q = { section: integer(req.query.section, 'Mã lớp', { optional: true }),
+    const q = {
+      section: integer(req.query.section, 'Mã lớp', { optional: true }),
       keyword: text(req.query.keyword, 'Tên hoặc MSSV'), status: status(req.query.status, true),
-      sort: ['az', 'za'].includes(req.query.sort) ? req.query.sort : 'sql' };
+      sort: ['az', 'za'].includes(req.query.sort) ? req.query.sort : 'sql'
+    };
     const rows = searched ? await db.findEnrollments(q.section, q.keyword, q.status) : [];
     if (q.sort !== 'sql') rows.sort((a, b) =>
       String(a.FullName).localeCompare(String(b.FullName), 'vi') * (q.sort === 'az' ? 1 : -1) || a.EnrollmentID - b.EnrollmentID);
@@ -29,7 +31,7 @@ function enrollmentRoutes(db) {
     await db.deleteEnrollment(req.actor.UserID, integer(req.params.id, 'Mã ghi danh'));
     res.redirect(303, '/enrollments?search=1');
   });
-  // TODO(T11/TV02) Sau khi viết CRUD, chạy các ca xóa có lịch sử/sai quyền và đối chiếu DB sau reload.
+  // T11/TV02: Các route GET/POST nối trực tiếp tới sp_SearchEnrollments và sp_Enrollment_Insert/Update/Delete; đối chiếu DB ở TC38.
   return router;
 }
 module.exports = { enrollmentRoutes };

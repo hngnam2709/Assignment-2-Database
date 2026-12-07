@@ -3,19 +3,149 @@ DELIMITER $$
 
 -- Hai procedure ghi dưới đây là phần thành viên tự hiện thực.
 DROP PROCEDURE IF EXISTS sp_SubmitAssignment$$
-CREATE PROCEDURE sp_SubmitAssignment(IN p_ActorID INT UNSIGNED, IN p_AssignmentID INT UNSIGNED, IN p_Files JSON)
+CREATE PROCEDURE sp_SubmitAssignment(
+  IN p_ActorID INT UNSIGNED,
+  IN p_AssignmentID INT UNSIGNED,
+  IN p_Files JSON
+)
 SQL SECURITY DEFINER
 BEGIN
+  DECLARE v_IsStudent INT UNSIGNED DEFAULT 0;
+  DECLARE v_SectionID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxAttempts INT UNSIGNED DEFAULT NULL;
+  DECLARE v_OpenDate DATETIME DEFAULT NULL;
+  DECLARE v_DueDate DATETIME DEFAULT NULL;
+  DECLARE v_AllowLate BOOLEAN DEFAULT FALSE;
+  DECLARE v_EnrollmentID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollStatus VARCHAR(12) DEFAULT NULL;
+
+  DECLARE v_Now DATETIME;
+  DECLARE v_AttemptNo INT UNSIGNED DEFAULT 0;
+  DECLARE v_SubmissionID INT UNSIGNED DEFAULT NULL;
+
+  DECLARE v_FileCount INT UNSIGNED DEFAULT 0;
+  DECLARE v_Idx INT UNSIGNED DEFAULT 0;
+  DECLARE v_Item JSON;
+  DECLARE v_FileName TEXT;
+  DECLARE v_FileURL TEXT;
+  DECLARE v_FileSizeRaw JSON;
+  DECLARE v_FileSizeSigned BIGINT;
+
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     ROLLBACK;
     RESIGNAL;
   END;
+
+  -- (0) Validate tham số cơ bản và cấu trúc mảng JSON p_Files
+  IF p_ActorID IS NULL OR p_AssignmentID IS NULL OR p_Files IS NULL
+     OR JSON_TYPE(p_Files) <> 'ARRAY' OR JSON_LENGTH(p_Files) = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:FILES';
+  END IF;
+
   START TRANSACTION;
-  -- TODO(T10/TV02) Lấy StudentID từ actor. Khóa hàng Enrollment đúng lớp trước khi cấp AttemptNo. Kiểm MaxAttempts, ghi bài + các file trong cùng transaction. Tự lấy UTC_TIMESTAMP().
-  -- Kết quả theo hợp đồng: SELECT SubmissionID, AttemptNo. p_Files là mảng {FileName, FileURL, FileSize}.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T10:sp_SubmitAssignment';
+
+  -- (1) StudentID lấy từ p_ActorID: phải là Student đang ACTIVE (RB01, RB09)
+  SELECT COUNT(*) INTO v_IsStudent
+  FROM Student s
+  JOIN UserAccount u ON u.UserID = s.UserID
+  WHERE s.UserID = p_ActorID AND u.AccountStatus = 'ACTIVE'
+  FOR SHARE;
+
+  IF v_IsStudent = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+
+  -- (2) Đọc thông tin Assignment và Assessment cha
+  SELECT x.SectionID, x.MaxAttempts, a.OpenDate, a.DueDate, a.AllowLateSubmission
+  INTO v_SectionID, v_MaxAttempts, v_OpenDate, v_DueDate, v_AllowLate
+  FROM Assessment x
+  JOIN Assignment a ON a.AssessmentID = x.AssessmentID
+  WHERE a.AssessmentID = p_AssignmentID;
+
+  IF v_SectionID IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND:ASSIGNMENT';
+  END IF;
+
+  -- (3) Khóa hàng Enrollment của sinh viên đúng lớp trước khi cấp AttemptNo (chống race condition TC26)
+  SELECT EnrollmentID, EnrollmentStatus
+  INTO v_EnrollmentID, v_EnrollStatus
+  FROM Enrollment
+  WHERE StudentID = p_ActorID AND SectionID = v_SectionID
+  FOR UPDATE;
+
+  IF v_EnrollmentID IS NULL OR v_EnrollStatus <> 'ACTIVE' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN:NOT_ENROLLED';
+  END IF;
+
+  -- (4) Kiểm tra thời điểm nộp theo UTC (RB10)
+  SET v_Now = UTC_TIMESTAMP();
+  IF v_Now < v_OpenDate THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_SUBMISSION_NOT_OPEN';
+  END IF;
+  IF v_Now > v_DueDate AND v_AllowLate = FALSE THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_LATE_NOT_ALLOWED';
+  END IF;
+
+  -- (5) Cấp AttemptNo tăng dần từ 1 và kiểm tra MaxAttempts (RB11)
+  SELECT COALESCE(MAX(AttemptNo), 0) + 1 INTO v_AttemptNo
+  FROM Submission
+  WHERE AssignmentID = p_AssignmentID AND StudentID = p_ActorID
+  FOR UPDATE;
+
+  IF v_MaxAttempts IS NOT NULL AND v_AttemptNo > v_MaxAttempts THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_ATTEMPT_LIMIT';
+  END IF;
+
+  -- (6) Ghi Submission
+  INSERT INTO Submission (AssignmentID, StudentID, StaffID, AttemptNo, SubmittedAt, SubmissionStatus, Score)
+  VALUES (p_AssignmentID, p_ActorID, NULL, v_AttemptNo, v_Now, 'SUBMITTED', NULL);
+  SET v_SubmissionID = LAST_INSERT_ID();
+
+  -- (7) Duyệt và ghi từng SubmissionFile trong cùng transaction; lỗi ở bất kỳ tệp nào sẽ ROLLBACK toàn bộ
+  SET v_FileCount = JSON_LENGTH(p_Files);
+  SET v_Idx = 0;
+
+  WHILE v_Idx < v_FileCount DO
+    SET v_Item = JSON_EXTRACT(p_Files, CONCAT('$[', v_Idx, ']'));
+    IF v_Item IS NULL OR JSON_TYPE(v_Item) <> 'OBJECT' THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:FILE_OBJECT';
+    END IF;
+
+    IF NOT (JSON_TYPE(JSON_EXTRACT(v_Item, '$.FileName')) <=> 'STRING')
+       OR NOT (JSON_TYPE(JSON_EXTRACT(v_Item, '$.FileURL')) <=> 'STRING') THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:FILE_META';
+    END IF;
+
+    SET v_FileName = JSON_UNQUOTE(JSON_EXTRACT(v_Item, '$.FileName'));
+    SET v_FileURL  = JSON_UNQUOTE(JSON_EXTRACT(v_Item, '$.FileURL'));
+    SET v_FileSizeRaw = JSON_EXTRACT(v_Item, '$.FileSize');
+
+    IF TRIM(v_FileName) = '' OR CHAR_LENGTH(v_FileName) > 200
+       OR TRIM(v_FileURL) = '' OR CHAR_LENGTH(v_FileURL) > 500
+       OR NOT REGEXP_LIKE(v_FileURL, '^https://[^/?#[:space:]]+[^[:space:]]*$', 'i') THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:FILE_META';
+    END IF;
+
+    IF v_FileSizeRaw IS NULL OR JSON_TYPE(v_FileSizeRaw) NOT IN ('INTEGER', 'UNSIGNED INTEGER') THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:FILE_SIZE';
+    END IF;
+
+    SET v_FileSizeSigned = CAST(JSON_UNQUOTE(v_FileSizeRaw) AS SIGNED);
+    IF v_FileSizeSigned < 0 OR v_FileSizeSigned > 4294967295 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT:FILE_SIZE';
+    END IF;
+
+    INSERT INTO SubmissionFile (SubmissionID, FileNo, FileName, FileURL, FileSize, UploadedAt)
+    VALUES (v_SubmissionID, v_Idx + 1, v_FileName, v_FileURL, v_FileSizeSigned, v_Now);
+
+    SET v_Idx = v_Idx + 1;
+  END WHILE;
+
   COMMIT;
+
+  -- Hợp đồng trả về: SubmissionID, AttemptNo
+  SELECT v_SubmissionID AS SubmissionID, v_AttemptNo AS AttemptNo;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_GradeSubmission$$
@@ -71,7 +201,9 @@ JOIN CourseSection c ON c.SectionID = e.SectionID
 WHERE e.StudentID = p_ActorID AND e.EnrollmentStatus <> 'WITHDRAWN' AND g.IsPublished = TRUE
 ORDER BY g.GradedAt DESC, g.GradeID DESC$$
 
--- TODO(T07/TV02) Thống nhất chính sách nhóm, ngoại lệ sĩ số và point-in-time khi khóa nhiều lớp.
+-- T07/TV02: Đơn vị đăng ký là GroupID (1 THEORY + tối đa 1 PRACTICE cùng CourseID, SemesterID, trạng thái OPEN).
+-- Chuyển trạng thái (chỉ Admin ACTIVE): ACTIVE->WITHDRAWN, ACTIVE->COMPLETED, WITHDRAWN->ACTIVE (kiểm lại Capacity).
+-- Khóa CourseSection theo SectionID ASC rồi mới khóa Enrollment để tránh deadlock; dùng Capacity bình thường (D05).
 -- T04/TV01: routine quản trị user/môn/lớp/trưởng khoa và tạo hoạt động đánh giá nằm ở khối sp_Admin_* / sp_Create* bên dưới.
 -- T21/TV04: Actor lấy từ phiên máy chủ. Trigger kiểm cả đường DML trực tiếp.
 DROP PROCEDURE IF EXISTS sp_StartQuizAttempt$$

@@ -10,13 +10,20 @@ CALL sp_MyAssignments(3);
 -- CALL sp_SectionProgress(1, NULL, 1);
 -- SELECT fn_AvgPublishedScore(701), fn_LateSubmissionRate(3, 101);
 
--- TODO(T12/TV02) Mở hai phiên để thử tranh chỗ cuối, song song nộp cùng bài.
+-- T12/TV02: Kịch bản demo CRUD ghi danh theo nhóm, nộp bài nhiều tệp và tranh chấp hai phiên.
+-- 1) Ghi danh nguyên nhóm 1001 cho SV 4 (tạo cả L01 và P01 trong 1 transaction):
 -- CALL sp_Enrollment_Insert(1, 4, 1001);
--- CALL sp_Enrollment_Update(1, <ID_mới>, 'WITHDRAWN');
--- CALL sp_Enrollment_Delete(1, <ID_mới>);
--- CALL sp_SubmitAssignment(3,501,JSON_ARRAY(JSON_OBJECT(
---   'FileName','bai.sql','FileURL','https://example.org/bai.sql','FileSize',128)));
--- CALL sp_GradeSubmission(2,<SubmissionID>,8.50,TRUE);
+-- 2) Rút môn cả nhóm rồi kích hoạt lại (kiểm tra lại Capacity); sau đó xóa khi chưa có lịch sử:
+-- CALL sp_Enrollment_Update(1, <EnrollmentID_mới>, 'WITHDRAWN');
+-- CALL sp_Enrollment_Update(1, <EnrollmentID_mới>, 'ACTIVE');
+-- CALL sp_Enrollment_Delete(1, <EnrollmentID_mới>);
+-- 3) Nộp bài kèm nhiều tệp (nếu tệp 2 có FileSize = -1, toàn bộ bài nộp và tệp 1 bị rollback):
+-- CALL sp_SubmitAssignment(3, 501, JSON_ARRAY(
+--   JSON_OBJECT('FileName','bai1.sql','FileURL','https://example.org/bai1.sql','FileSize',128),
+--   JSON_OBJECT('FileName','bai2.sql','FileURL','https://example.org/bai2.sql','FileSize',256)));
+-- 4) Tranh chỗ cuối bằng 2 phiên độc lập (xem tự động hóa ở tests/sql/TV02.mjs: TC13, TC26):
+--    Phiên A & B cùng CALL sp_Enrollment_Insert(1, <SV_A/B>, <Group_con_1_cho>) -> chỉ 1 phiên thành công, phiên còn lại nhận E_CAPACITY_FULL.
+
 -- T23/TV04: demo trên bài tập riêng, không sửa bài 501 hoặc ghi danh 701/702.
 START TRANSACTION;
 INSERT INTO Assessment (SectionID, StaffID, Title, Description, CreatedAt, MaxScore, MaxAttempts)
