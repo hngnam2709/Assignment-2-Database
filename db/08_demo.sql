@@ -5,10 +5,18 @@ SELECT e.EnrollmentID, e.StudentID, c.SectionCode, e.EnrollmentStatus
 FROM Enrollment e JOIN CourseSection c ON c.SectionID = e.SectionID ORDER BY e.EnrollmentID;
 CALL sp_MyAssignments(3);
 
--- TODO(T18/TV03) Sau khi hoàn tất routine, chọn chạy lần lượt và ghi kết quả.
--- CALL sp_SearchEnrollments(101, 'DEMO03', 'ACTIVE');
--- CALL sp_SectionProgress(1, NULL, 1);
--- SELECT fn_AvgPublishedScore(701), fn_LateSubmissionRate(3, 101);
+-- TV03 reports. Each CALL is a separate result set so the output can be
+-- copied directly into docs/report/README.md after a clean installation.
+-- Search: no filters, combined section/MSSV/status, and blank strings.
+CALL sp_SearchEnrollments(NULL, NULL, NULL);
+CALL sp_SearchEnrollments(101, 'DEMO03', 'ACTIVE');
+CALL sp_SearchEnrollments(101, '', '');
+
+-- Progress: semester 1 includes L01 (2 active), P01 (1 active), and the
+-- intentionally empty L02. HAVING 2 keeps L01; HAVING 3 keeps no section.
+CALL sp_SectionProgress(1, NULL, 0);
+CALL sp_SectionProgress(1, NULL, 2);
+CALL sp_SectionProgress(1, NULL, 3);
 
 -- T12/TV02: Kịch bản demo CRUD ghi danh theo nhóm, nộp bài nhiều tệp và tranh chấp hai phiên.
 -- 1) Ghi danh nguyên nhóm 1001 cho SV 4 (tạo cả L01 và P01 trong 1 transaction):

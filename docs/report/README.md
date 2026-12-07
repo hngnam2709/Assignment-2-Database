@@ -70,3 +70,61 @@ Kiểm runner: TC44 cố ý đưa danh sách bảng sai vào TC01 và xác nhậ
 ## 6. Bảng đóng góp và hướng dẫn cài
 
 Bảng đóng góp: [contributions.md](../contributions.md). Hướng dẫn dựng sạch và nghiệm thu: mục "Dựng sạch và nghiệm thu" trong [README.md](../../README.md).
+
+## 7. Phần TV03: seed và báo cáo
+
+### 7.1. Cách chạy lại
+
+Sau khi dựng DB sạch, chạy các lệnh sau trong thư mục repo:
+
+```sh
+node scripts/db.mjs 03
+node scripts/db.mjs 04
+node tests/sql/run.mjs TC02
+node tests/sql/run.mjs TC18
+node tests/sql/run.mjs TC19
+node scripts/db.mjs demo
+```
+
+`07_seed.sql` được nạp sau `07_sample.sql`, vì vậy các ID fixture `701`, `702`, `101`, `102` và `501` vẫn giữ nguyên. Seed tạo thêm lớp `103` không có ghi danh để kiểm tra `LEFT JOIN`, đồng thời có lớp `101` với 2 ghi danh ACTIVE.
+
+Bảng số dòng mong đợi sau khi cài sạch (trước các thao tác thử ghi):
+
+| Bảng | Số dòng | Bảng | Số dòng |
+|---|---:|---|---:|
+| Faculty | 5 | UserAccount | 15 |
+| Admin | 5 | Staff | 5 |
+| Student | 5 | Semester | 5 |
+| Course | 5 | CourseComponent | 10 |
+| CourseSection | 7 | SectionGroup | 5 |
+| SectionGroupMember | 6 | Enrollment | 6 |
+| Announcement | 5 | LearningResource | 5 |
+| Section_Resource | 5 | Assessment | 10 |
+| Assignment | 5 | AssignmentAttachment | 5 |
+| Quiz | 5 | Submission | 5 |
+| SubmissionFile | 5 | QuizAttempt | 5 |
+| Grade | 5 | Feedback | 5 |
+
+### 7.2. Kết quả mong đợi
+
+| Lệnh | Đầu vào | Kết quả mong đợi |
+|---|---|---|
+| `sp_SearchEnrollments` | `(101, 'DEMO03', 'ACTIVE')` | `701, DEMO03, Chi • Sinh viên, L01, ACTIVE` |
+| `sp_SearchEnrollments` | `(101, '', '')` | Các ghi danh của L01, theo `EnrollmentID ASC` |
+| `sp_SectionProgress` | `(1, NULL, 0)` | L01 = 2, P01 = 1, L02 = 0 |
+| `sp_SectionProgress` | `(1, NULL, 2)` | Chỉ còn L01 |
+| `sp_SectionProgress` | `(1, NULL, 3)` | Tập rỗng |
+
+`sp_SectionProgress` lọc học kỳ/lớp trong `WHERE`, lọc ngưỡng trong `HAVING`, đếm `EnrollmentID` sau khi đưa điều kiện `ACTIVE` vào `LEFT JOIN`, và sắp xếp ổn định theo `SectionID ASC`.
+
+### 7.3. Bằng chứng nghiệm thu
+
+| TestID | Nội dung | Thực tế | Commit |
+|---|---|---|---|
+| TC02 | Mỗi bảng có ít nhất 5 dòng; Admin/Staff/Student tách biệt | ____ | ____ |
+| TC18 | Tìm ghi danh với bộ lọc riêng/kết hợp/rỗng | ____ | ____ |
+| TC19 | Lớp rỗng, `ACTIVE`, `HAVING` và không nhân đếm | ____ | ____ |
+| TC36 | Quyền chia sẻ tài liệu theo uploader/giảng viên | ____ | ____ |
+| TC43 | Form báo cáo, placeholder, input và thông báo rỗng | ____ | ____ |
+
+Ảnh form và log JSON sinh ra từ các lệnh trên được đính kèm vào phần Tệp nộp sau khi chạy trên DB sạch. Các truy vấn demo đầy đủ nằm trong [db/08_demo.sql](../../db/08_demo.sql).

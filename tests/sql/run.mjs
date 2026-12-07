@@ -12,8 +12,8 @@ const cases = { ...tv01, ...tv02, ...tv03, ...tv04, ...tv05 };
 const argument = process.argv[2] || '';
 const ci = argument === '--ci';
 const filter = ci ? '' : argument.toUpperCase();
-// Seed completion and the final submission checklist are required for releases.
-const submissionChecks = new Set(['TC02', 'TC44']);
+// The final submission checklist is required for releases.
+const submissionChecks = new Set(['TC44']);
 const selected = catalog.filter(c => !filter || c.id === filter || c.owner === filter);
 if (!selected.length) { console.error('Chọn một TestID (TC01–TC44) hoặc TV01–TV05.'); process.exit(2); }
 try { mysql('SELECT 1;'); } catch (err) { console.error('Chưa chạy test vì DB chưa sẵn sàng.\n' + err.message); process.exit(2); }

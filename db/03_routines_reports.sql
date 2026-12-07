@@ -6,22 +6,42 @@ DROP PROCEDURE IF EXISTS sp_SearchEnrollments$$
 CREATE PROCEDURE sp_SearchEnrollments(IN p_SectionID INT UNSIGNED, IN p_Keyword VARCHAR(120), IN p_Status VARCHAR(12))
 SQL SECURITY DEFINER
 BEGIN
-  -- TODO(T14/TV03) JOIN Enrollment, Student, UserAccount, CourseSection. WHERE nhận NULL khi bỏ lọc. Tìm theo tên hoặc MSSV, lọc lớp/trạng thái, ORDER BY ổn định.
-  -- Sườn truy vấn: SELECT ... FROM Enrollment AS e JOIN ... ON ...
-  --                WHERE ... ORDER BY ...
-  -- Kết quả theo hợp đồng: EnrollmentID, StudentCode, FullName, SectionCode, EnrollmentStatus.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T14:sp_SearchEnrollments';
+  SELECT e.EnrollmentID,
+         s.StudentCode,
+         u.FullName,
+         cs.SectionCode,
+         e.EnrollmentStatus
+  FROM Enrollment AS e
+  JOIN Student AS s ON s.UserID = e.StudentID
+  JOIN UserAccount AS u ON u.UserID = s.UserID
+  JOIN CourseSection AS cs ON cs.SectionID = e.SectionID
+  WHERE (p_SectionID IS NULL OR cs.SectionID = p_SectionID)
+    AND (
+      NULLIF(TRIM(p_Keyword), '') IS NULL
+      OR u.FullName LIKE CONCAT('%', TRIM(p_Keyword), '%')
+      OR s.StudentCode LIKE CONCAT('%', TRIM(p_Keyword), '%')
+    )
+    AND (NULLIF(TRIM(p_Status), '') IS NULL OR e.EnrollmentStatus = TRIM(p_Status))
+  ORDER BY e.EnrollmentID ASC;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_SectionProgress$$
 CREATE PROCEDURE sp_SectionProgress(IN p_SemesterID INT UNSIGNED, IN p_SectionID INT UNSIGNED, IN p_MinStudents INT UNSIGNED)
 SQL SECURITY DEFINER
 BEGIN
-  -- TODO(T15/TV03) WHERE theo học kỳ/lớp. LEFT JOIN để giữ lớp trống. COUNT ghi danh ACTIVE, GROUP BY, HAVING theo ngưỡng, ORDER BY. Đưa điều kiện trạng thái vào đúng vị trí để giữ lớp rỗng.
-  -- Sườn truy vấn: SELECT ... FROM CourseSection AS cs LEFT JOIN ... ON ...
-  --                WHERE ... GROUP BY ... HAVING ... ORDER BY ...
-  -- Kết quả theo hợp đồng: SectionID, SectionCode, ActiveStudents, Capacity.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T15:sp_SectionProgress';
+  SELECT cs.SectionID,
+         cs.SectionCode,
+         COUNT(e.EnrollmentID) AS ActiveStudents,
+         cs.Capacity
+  FROM CourseSection AS cs
+  LEFT JOIN Enrollment AS e
+    ON e.SectionID = cs.SectionID
+   AND e.EnrollmentStatus = 'ACTIVE'
+  WHERE (p_SemesterID IS NULL OR cs.SemesterID = p_SemesterID)
+    AND (p_SectionID IS NULL OR cs.SectionID = p_SectionID)
+  GROUP BY cs.SectionID, cs.SectionCode, cs.Capacity
+  HAVING COUNT(e.EnrollmentID) >= p_MinStudents
+  ORDER BY cs.SectionID ASC;
 END$$
 
 DELIMITER ;

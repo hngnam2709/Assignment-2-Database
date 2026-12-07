@@ -372,7 +372,65 @@ BEGIN
   CALL sp_Internal_ValidateFeedback(NEW.FeedbackID, NEW.SubmissionID, NEW.UserID, NEW.ParentFeedbackID);
 END$$
 
--- TODO(T16/TV03) RB17: thêm trigger quyền đăng tài liệu vào lớp, kiểm cả chiều cập nhật uploader/giảng viên.
+-- RB17: tài liệu chỉ được chia sẻ vào lớp mà uploader đang là giảng viên chính.
+-- Kiểm tra ở cả hai phía để UPDATE uploader/giảng viên không làm hỏng liên kết hiện có.
+DROP TRIGGER IF EXISTS tr_Section_Resource_Staff_BI$$
+CREATE TRIGGER tr_Section_Resource_Staff_BI BEFORE INSERT ON Section_Resource FOR EACH ROW
+BEGIN
+  DECLARE v_StaffID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_InstructorID INT UNSIGNED DEFAULT NULL;
+  SELECT r.StaffID, s.PrimaryInstructorID
+    INTO v_StaffID, v_InstructorID
+    FROM LearningResource AS r
+    JOIN CourseSection AS s ON s.SectionID = NEW.SectionID
+   WHERE r.ResourceID = NEW.ResourceID FOR SHARE;
+  IF v_InstructorID IS NULL OR NOT (v_StaffID <=> v_InstructorID) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS tr_Section_Resource_Staff_BU$$
+CREATE TRIGGER tr_Section_Resource_Staff_BU BEFORE UPDATE ON Section_Resource FOR EACH ROW
+BEGIN
+  DECLARE v_StaffID INT UNSIGNED DEFAULT NULL;
+  DECLARE v_InstructorID INT UNSIGNED DEFAULT NULL;
+  SELECT r.StaffID, s.PrimaryInstructorID
+    INTO v_StaffID, v_InstructorID
+    FROM LearningResource AS r
+    JOIN CourseSection AS s ON s.SectionID = NEW.SectionID
+   WHERE r.ResourceID = NEW.ResourceID FOR SHARE;
+  IF v_InstructorID IS NULL OR NOT (v_StaffID <=> v_InstructorID) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS tr_LearningResource_Staff_BU$$
+CREATE TRIGGER tr_LearningResource_Staff_BU BEFORE UPDATE ON LearningResource FOR EACH ROW
+BEGIN
+  DECLARE v_BadLinks INT UNSIGNED DEFAULT 0;
+  SELECT COUNT(*) INTO v_BadLinks
+    FROM Section_Resource AS sr
+    JOIN CourseSection AS s ON s.SectionID = sr.SectionID
+   WHERE sr.ResourceID = NEW.ResourceID
+     AND NOT (s.PrimaryInstructorID <=> NEW.StaffID) FOR SHARE;
+  IF v_BadLinks > 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS tr_CourseSection_Resource_BU$$
+CREATE TRIGGER tr_CourseSection_Resource_BU BEFORE UPDATE ON CourseSection FOR EACH ROW
+BEGIN
+  DECLARE v_BadLinks INT UNSIGNED DEFAULT 0;
+  SELECT COUNT(*) INTO v_BadLinks
+    FROM Section_Resource AS sr
+    JOIN LearningResource AS r ON r.ResourceID = sr.ResourceID
+   WHERE sr.SectionID = NEW.SectionID
+     AND NOT (r.StaffID <=> NEW.PrimaryInstructorID) FOR SHARE;
+  IF v_BadLinks > 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
+  END IF;
+END$$
 -- T04/TV01: xem khối ngay bên dưới (ISA, trưởng khoa, THEORY, lịch/phân công).
 -- TODO(T27/TV05) RB12/13/15: bảo vệ Grade và thay đổi Assessment/Enrollment làm sai dữ liệu đã ghi.
 

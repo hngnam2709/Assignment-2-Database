@@ -5,7 +5,7 @@
 <label>Lớp<input name="section" min="1" type="number" value="<%= q.section || '' %>" placeholder="Tất cả"></label>
 <label>Sĩ số tối thiểu<input name="minimum" min="0" type="number" value="<%= q.minimum || 0 %>" required></label>
 <button>Xem báo cáo</button></form>
-<% if (mode === 'sections') { %><%- include('partials/table', {rows,columns:[['SectionID','ID'],['SectionCode','Lớp'],['ActiveStudents','Đang học'],['Capacity','Sức chứa']], empty:'Không lớp nào đạt ngưỡng.'}) %><% } %></section>
+<% if (mode === 'sections') { %><%- include('partials/table', {rows,columns:[['SectionID','ID'],['SectionCode','Lớp'],['ActiveStudents','Đang học'],['Capacity','Sức chứa']], empty:'Không lớp nào đạt ngưỡng đã chọn.'}) %><% } %></section>
 <section><h2>Điểm trung bình đã công bố</h2><form class="row" action="/reports">
 <input type="hidden" name="mode" value="score"><label>Mã ghi danh<input name="enrollment" min="1" type="number" value="<%= q.enrollment || '' %>" placeholder="701" required></label><button>Tính điểm</button>
 </form><% if (mode === 'score') { %><p class="result"><%= value == null ? 'Chưa có điểm đã công bố.' : value + '%' %></p><% } %></section>

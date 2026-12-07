@@ -16,6 +16,6 @@ Hàm `queryRows(sql)` trả mảng các hàng, mỗi hàng là mảng chuỗi. `
 
 ## GitHub Actions
 
-Workflow [LMS CI/CD](../.github/workflows/ci-cd.yml) dựng MySQL 8.4 và web trên volume mới, chạy unit test, test HTTP và `node tests/sql/run.mjs --ci`. Chế độ CI báo `TODO` cho nghiệp vụ đang làm và hoãn TC02 (đủ dữ liệu seed) cùng TC44 (gói nộp) đến bước phát hành. Ca `FAIL` khác làm workflow thất bại. Log SQL có mã commit trên GitHub Actions và được lưu trong artifact.
+Workflow [LMS CI/CD](../.github/workflows/ci-cd.yml) dựng MySQL 8.4 và web trên volume mới, chạy unit test, test HTTP và `node tests/sql/run.mjs --ci`. Chế độ CI báo `TODO` cho nghiệp vụ đang làm và hoãn TC44 (gói nộp) đến bước phát hành. Ca `FAIL` khác làm workflow thất bại. Log SQL có mã commit trên GitHub Actions và được lưu trong artifact.
 
 Khi một GitHub Release được công bố, workflow yêu cầu toàn bộ 44 ca SQL đạt trước khi đẩy Docker image web lên GHCR. Image dùng tag `sha-<commit>`. Tải image từ package của repo bằng tài khoản có quyền đọc. Thông tin tài khoản demo phục vụ kiểm thử được tạo trong runner.
