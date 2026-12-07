@@ -58,9 +58,9 @@ Khi `db` hiện `healthy` và `web` hiện `Up`, mở **http://localhost:3000**.
 
 **Sửa code**. Node theo dõi thay đổi file JS trong `web/`. Tải lại trang sau khi sửa EJS/CSS. Thay đổi dependency cần build lại. Docker tự nạp các file SQL khởi tạo khi dùng volume mới. Khi đổi schema hoặc seed, dùng migration hoặc tạo một bản thực hành mới có volume và cổng riêng theo [hướng dẫn](docs/contracts.md#tạo-một-db-thực-hành-mới). Lệnh `db.mjs` chỉ nạp lại file được chọn và không tự xóa bảng.
 
-**Dữ liệu mẫu**. `07_sample.sql` đủ mở các trang mẫu. `07_seed.sql` để nhóm điền tiếp ≥5 hàng mỗi bảng. TC02 trên bộ mẫu sẽ báo rõ bảng nào thiếu. Có 5 case đã có lệnh chạy và 39 case có hàm để điền; runner ghi `PASS / FAIL / TODO` và chỉ trả mã thoát 0 khi toàn bộ case đã chọn PASS. Xem [cách kiểm thử](tests/README.md).
+**Dữ liệu mẫu.** Hai file `07_sample.sql` và `07_seed.sql` cung cấp fixture đăng nhập và dữ liệu cho ít nhất 5 dòng ở mỗi bảng. Dùng TC02 để kiểm số lượng và tính nhất quán. Xem [cách kiểm thử](tests/README.md).
 
-**Phạm vi khung**. DDL đã có 22 bảng từ BTL1 và 2 bảng nhóm lớp đề xuất cho RB04. Các hàm/triggers chấm điểm còn `TODO`. D01–D06, trọng số tổng kết, ngoại lệ sĩ số/lịch và upload file thật chờ nhóm chốt. Form nộp mẫu nhận liên kết HTTPS và metadata tệp. Mã đăng nhập dùng session bộ nhớ phục vụ demo cục bộ.
+**Phạm vi.** Bản tích hợp có ghi danh nhóm, nộp bài, quiz, phản hồi, báo cáo lớp và chấm/công bố điểm. Form nộp nhận liên kết HTTPS và metadata. Xem [ma trận quyết định](docs/rb-matrix.md) cho các chính sách chung còn mở.
 
 **Tài liệu bài**. “Mô tả BTL2 (1).docx”, mục 1–3, và báo cáo BTL1 tr. 10–15. Kế hoạch, bài nộp và kết quả test của nhóm ở [Notion LMS BTL2](https://app.notion.com/p/41c79e9c5cb4811eb039d3e4fb87b2c6).
 

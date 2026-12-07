@@ -571,8 +571,9 @@ export default {
     const [[assignment, hidden, other, first, second, otherSubmission]] = queryRows(
       assignmentFixture('TC39_DIEM_CONG_BO') + submit() + `
         SET @first = LAST_INSERT_ID();
-        ${submit(2)}
+        ${submit(2, 8.75)}
         SET @second = LAST_INSERT_ID();
+        UPDATE Submission SET StaffID = 2 WHERE SubmissionID = @second;
         INSERT INTO UserAccount (Email, FullName, AvatarURL, PasswordHash)
         VALUES (CONCAT('tc39-', UUID(), '@lms.test'), 'Fixture TC39', '/avatar.svg', 'NO_LOGIN');
         SET @other = LAST_INSERT_ID();
@@ -581,8 +582,8 @@ export default {
         INSERT INTO Enrollment (StudentID, SectionID, GroupID)
         SELECT @other, SectionID, GroupID FROM SectionGroupMember WHERE GroupID = 1001;
 
-        INSERT INTO Submission (AssignmentID, StudentID, AttemptNo, SubmittedAt, SubmissionStatus)
-        VALUES (@aid, @other, 1, '2032-02-02 12:00:00', 'SUBMITTED');
+        INSERT INTO Submission (AssignmentID, StudentID, AttemptNo, SubmittedAt, SubmissionStatus, StaffID, Score)
+        VALUES (@aid, @other, 1, '2032-02-02 12:00:00', 'SUBMITTED', 2, 2.36);
         SET @other_submission = LAST_INSERT_ID();
         INSERT INTO Assessment (SectionID, StaffID, Title, Description, CreatedAt, MaxScore)
         VALUES (101, 2, 'TC39_DIEM_CHUA_CONG_BO', 'Fixture TC39', UTC_TIMESTAMP(), 10);

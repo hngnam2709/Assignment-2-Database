@@ -128,3 +128,7 @@ Bảng số dòng mong đợi sau khi cài sạch (trước các thao tác thử
 | TC43 | Form báo cáo, placeholder, input và thông báo rỗng | ____ | ____ |
 
 Ảnh form và log JSON sinh ra từ các lệnh trên được đính kèm vào phần Tệp nộp sau khi chạy trên DB sạch. Các truy vấn demo đầy đủ nằm trong [db/08_demo.sql](../../db/08_demo.sql).
+
+## 8. Phần TV05: thống kê, chấm và công bố điểm
+
+Xem [đối tượng SQL, quy tắc D06 và kết quả](evidence-TV05.md).

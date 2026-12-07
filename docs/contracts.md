@@ -28,6 +28,14 @@ Report chỉ SELECT. Web truyền biến qua placeholder. Mọi INSERT/UPDATE/DE
 - Account ứng dụng chỉ SELECT trên v_Login và EXECUTE routine. SQL của nhóm không cần bật quyền ghi bảng cho account web.
 - Tổng điểm môn (RB04) là quyết định riêng của nhóm. Điểm % từ function thống kê hoạt động đã công bố có ý nghĩa khác.
 
+## D06 · Lượt cấp điểm (TV05)
+
+- Lượt hiện hành của một cặp `(AssignmentID, StudentID)` là lượt `SUBMITTED` có `AttemptNo` cao nhất. Bản nháp mới hơn không thay lượt này.
+- `sp_GradeSubmission` chỉ chấm lượt hiện hành; chấm lượt cũ hoặc DRAFT trả `E_INVALID_TRANSITION`. Tái chấm/công bố cập nhật cùng `GradeID`, không thêm Grade thứ hai.
+- Actor phải là giảng viên ACTIVE phụ trách lớp; ghi danh phải tồn tại đúng lớp và không WITHDRAWN. Điểm NULL/ngoài `[0, MaxScore]` trả `E_SCORE_RANGE`; `publish` phải là 0 hoặc 1.
+- `Submission.Score`, `StaffID` và `Grade` được ghi nguyên tử. Lỗi ở bước Grade rollback cả thay đổi Submission. Lịch sử và điểm từng lượt cũ vẫn giữ nguyên.
+- Nếu lượt SUBMITTED mới chưa chấm, Grade cũ được giữ trong DB nhưng tạm ẩn khỏi `sp_MyPublishedGrades` và `fn_AvgPublishedScore`; sau khi chấm và công bố lượt mới, điểm mới xuất hiện. Grade của hoạt động không có Submission vẫn theo hợp đồng Grade đã công bố (ví dụ quiz).
+
 ## Tạo một DB thực hành mới
 
 Để thử migration/seed từ đầu mà giữ DB cũ, giải nén/copy **mã nguồn** vào thư mục mới có tên khác, chạy `node scripts/setup.mjs` tại đó, đổi `MYSQL_PORT` và `WEB_PORT` trong file `.env` mới (ví dụ 3308 và 3001), rồi chạy `docker compose up --build -d`. Compose dùng project và volume theo tên thư mục. Chạy lệnh test từ chính thư mục mới.

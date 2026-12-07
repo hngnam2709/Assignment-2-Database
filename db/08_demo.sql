@@ -69,4 +69,9 @@ SELECT a.AssessmentID, a.SubmissionCount, COUNT(s.SubmissionID) AS ActualCount
 FROM Assignment AS a LEFT JOIN Submission AS s ON s.AssignmentID = a.AssessmentID
 GROUP BY a.AssessmentID, a.SubmissionCount
 HAVING a.SubmissionCount <> COUNT(s.SubmissionID);
--- TODO(T30/TV05) Gắn TC40: từ ghi danh đến công bố điểm, chạy lại từ DB thử riêng.
+-- T30/TV05: chạy `node tests/sql/run.mjs TC40` trên DB thử mới và web cùng DB.
+-- Kịch bản thật ở tests/api/tv05-flow.mjs: đăng nhập 5 tài khoản fixture riêng,
+-- admin ghi danh nhóm -> SV nộp 2 lần -> chấm chưa công bố -> công bố -> xem/báo cáo
+-- -> từ chối xóa E_DELETE_HAS_HISTORY. Đối chiếu AttemptNo, tệp, counter, Grade và quyền.
+-- Fixture tự dọn khi kết thúc; không thay đổi SV 3/4 hay ghi danh 701/702.
+-- Nếu phần phụ thuộc vẫn là stub, runner ghi TODO đúng bước bị chặn, không ghi PASS.

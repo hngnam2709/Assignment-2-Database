@@ -432,7 +432,39 @@ BEGIN
   END IF;
 END$$
 -- T04/TV01: xem khối ngay bên dưới (ISA, trưởng khoa, THEORY, lịch/phân công).
--- TODO(T27/TV05) RB12/13/15: bảo vệ Grade và thay đổi Assessment/Enrollment làm sai dữ liệu đã ghi.
+-- T27/TV05 · RB12/13/15. Khối riêng; không thay trigger Submission/Quiz của TV04.
+DROP TRIGGER IF EXISTS tr_TV05_Grade_BI$$
+CREATE TRIGGER tr_TV05_Grade_BI BEFORE INSERT ON Grade FOR EACH ROW
+BEGIN
+  CALL sp_TV05_ValidateGrade(NEW.EnrollmentID,NEW.AssessmentID,NEW.StaffID,NEW.Score,NEW.IsPublished);
+END$$
+DROP TRIGGER IF EXISTS tr_TV05_Grade_BU$$
+CREATE TRIGGER tr_TV05_Grade_BU BEFORE UPDATE ON Grade FOR EACH ROW
+BEGIN
+  CALL sp_TV05_ValidateGrade(NEW.EnrollmentID,NEW.AssessmentID,NEW.StaffID,NEW.Score,NEW.IsPublished);
+END$$
+DROP TRIGGER IF EXISTS tr_TV05_Assessment_Grade_BU$$
+CREATE TRIGGER tr_TV05_Assessment_Grade_BU BEFORE UPDATE ON Assessment FOR EACH ROW
+BEGIN
+  DECLARE v_Invalid INT UNSIGNED DEFAULT 0;
+  IF NEW.MaxScore<OLD.MaxScore THEN
+    SELECT COUNT(*) INTO v_Invalid FROM Grade WHERE AssessmentID=OLD.AssessmentID AND Score>NEW.MaxScore FOR SHARE;
+    IF v_Invalid>0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_SCORE_RANGE'; END IF;
+  END IF;
+  IF NEW.SectionID<>OLD.SectionID THEN
+    SELECT COUNT(*) INTO v_Invalid FROM Grade WHERE AssessmentID=OLD.AssessmentID FOR SHARE;
+    IF v_Invalid>0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION'; END IF;
+  END IF;
+END$$
+DROP TRIGGER IF EXISTS tr_TV05_Enrollment_Grade_BU$$
+CREATE TRIGGER tr_TV05_Enrollment_Grade_BU BEFORE UPDATE ON Enrollment FOR EACH ROW
+BEGIN
+  DECLARE v_Grades INT UNSIGNED DEFAULT 0;
+  IF NEW.StudentID<>OLD.StudentID OR NEW.SectionID<>OLD.SectionID THEN
+    SELECT COUNT(*) INTO v_Grades FROM Grade WHERE EnrollmentID=OLD.EnrollmentID FOR SHARE;
+    IF v_Grades>0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION'; END IF;
+  END IF;
+END$$
 
 -- =====================================================================
 -- T04/TV01 · Tổ chức, phân quyền và lịch (RB02, RB05, RB06, RB18, D04)

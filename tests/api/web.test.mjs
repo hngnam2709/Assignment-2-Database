@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import { runTV05Flow, runTV05Grading } from './tv05-flow.mjs';
+import { PendingCase } from '../sql/harness.mjs';
 const env = parseEnv(readFileSync(new URL('../../.env', import.meta.url), 'utf8'));
-const base = 'http://127.0.0.1:' + (env.WEB_PORT || '3000');
+const base = process.env.LMS_WEB_BASE || 'http://127.0.0.1:' + (env.WEB_PORT || '3000');
 const cookieOf = res => (res.headers.getSetCookie()[0] || '').split(';')[0];
 async function login(as) {
   const entry = await fetch(base + '/login');
@@ -41,3 +43,15 @@ test('Admin mở ghi danh và giảng viên mở danh sách chấm', async () =>
     assert.equal(res.status,200); assert.ok((await res.text()).includes(expected));
   }
 });
+
+for (const [name, scenario] of [
+  ['TV05 T28: quyền chấm, chưa công bố/công bố và D06 qua HTTP', runTV05Grading],
+  ['TV05 TC40: ghi danh → nộp hai lần → chấm → công bố → báo cáo → chặn xóa lịch sử', runTV05Flow]
+]) test(name, async t => {
+    try { await scenario(); }
+    catch (error) {
+      // Cùng quy ước SQL CI: stub phụ thuộc là TODO, lỗi nghiệp vụ thật vẫn FAIL.
+      if (error instanceof PendingCase || /TODO:T\d\d:/.test(error.message)) t.todo(error.message);
+      throw error;
+    }
+  });

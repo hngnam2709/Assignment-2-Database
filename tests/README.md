@@ -8,7 +8,7 @@
 - `node tests/sql/run.mjs TC02` đếm hàng thực tế ở mọi bảng.
 - `TC18` và `TC19` thử hai procedure truy vấn với tham số và kết quả cụ thể.
 - `TC24` kiểm cả trước mở, đúng giờ mở và sau giờ mở. Test so khớp mã lỗi và chạy trong transaction riêng.
-- 39 hàm còn lại gọi `pending(...)`. Thay bằng thao tác và assertion theo mô tả. Cần DB riêng để thử ghi/xóa và 2 kết nối cho TC13/TC26.
+- Bộ test tích hợp có 44 ca. Dùng fixture riêng cho thao tác ghi/xóa và hai kết nối cho TC13/TC26.
 
 Hàm `queryRows(sql)` trả mảng các hàng, mỗi hàng là mảng chuỗi. `mysql(sql)` dùng một phiên MySQL cho **toàn bộ chuỗi SQL**. Muốn test transaction, gom setup/action/assert SQL cùng một lần gọi. Với procedure tự COMMIT, dùng fixture thử riêng và dọn dữ liệu có chủ đích. Với HTTP, gọi qua fetch và dùng session thật như ở [web.test.mjs](api/web.test.mjs).
 
@@ -16,6 +16,6 @@ Hàm `queryRows(sql)` trả mảng các hàng, mỗi hàng là mảng chuỗi. `
 
 ## GitHub Actions
 
-Workflow [LMS CI/CD](../.github/workflows/ci-cd.yml) dựng MySQL 8.4 và web trên volume mới, chạy unit test, test HTTP và `node tests/sql/run.mjs --ci`. Chế độ CI báo `TODO` cho nghiệp vụ đang làm và hoãn TC44 (gói nộp) đến bước phát hành. Ca `FAIL` khác làm workflow thất bại. Log SQL có mã commit trên GitHub Actions và được lưu trong artifact.
+Workflow [LMS CI/CD](../.github/workflows/ci-cd.yml) dựng MySQL 8.4 và web trên volume mới, chạy unit test, test HTTP và `node tests/sql/run.mjs --ci`. Chế độ CI chạy cả TC02 và TC44. Ca `FAIL` làm workflow thất bại, còn ca chưa triển khai được ghi `TODO`. Log SQL có mã commit trên GitHub Actions và được lưu trong artifact.
 
 Khi một GitHub Release được công bố, workflow yêu cầu toàn bộ 44 ca SQL đạt trước khi đẩy Docker image web lên GHCR. Image dùng tag `sha-<commit>`. Tải image từ package của repo bằng tài khoản có quyền đọc. Thông tin tài khoản demo phục vụ kiểm thử được tạo trong runner.

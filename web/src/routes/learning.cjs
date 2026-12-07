@@ -23,7 +23,7 @@ function learningRoutes(db) {
     await db.grade(req.actor.UserID, integer(req.body.submission, 'Mã bài nộp'), score(req.body.score), req.body.publish === '1');
     res.redirect(303, '/grades');
   });
-  // TODO(T28/TV05) Ghép với quyết định D06 khi có nhiều lần nộp. Kiểm quyền lớp ở procedure cùng với transaction.
+  // T28: Actor từ session; procedure chỉ cho chấm lượt SUBMITTED mới nhất.
   return router;
 }
 module.exports = { learningRoutes };

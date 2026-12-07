@@ -152,16 +152,111 @@ DROP PROCEDURE IF EXISTS sp_GradeSubmission$$
 CREATE PROCEDURE sp_GradeSubmission(IN p_ActorID INT UNSIGNED, IN p_SubmissionID INT UNSIGNED, IN p_Score DECIMAL(8,2), IN p_Publish BOOLEAN)
 SQL SECURITY DEFINER
 BEGIN
+  DECLARE v_Actor INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Assignment INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Student INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Enrollment INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollmentStatus VARCHAR(12);
+  DECLARE v_EnrollmentSection INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Section INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Instructor INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxScore DECIMAL(8,2);
+  DECLARE v_Latest INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Submission INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Grade INT UNSIGNED DEFAULT NULL;
+  DECLARE v_StudentStatus VARCHAR(12);
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     ROLLBACK;
     RESIGNAL;
   END;
   START TRANSACTION;
-  -- TODO(T27/TV05) Đúng giảng viên phụ trách active, đúng lớp/ghi danh và điểm trong miền. Cập nhật Submission + Grade nguyên tử theo D06.
-  -- Kết quả theo hợp đồng: SELECT GradeID, Score, IsPublished.
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'TODO:T27:sp_GradeSubmission';
+  -- T27/TV05. Quyền actor kiểm trong DB, không tin RoleName/actor do form gửi.
+  SELECT s.UserID INTO v_Actor FROM Staff s JOIN UserAccount u ON u.UserID=s.UserID
+    WHERE s.UserID=p_ActorID AND u.AccountStatus='ACTIVE' FOR SHARE;
+  IF v_Actor IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_FORBIDDEN'; END IF;
+  IF p_SubmissionID IS NULL OR p_SubmissionID=0 OR p_Publish IS NULL OR p_Publish NOT IN (0,1) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_INPUT';
+  END IF;
+  SELECT AssignmentID,StudentID INTO v_Assignment,v_Student FROM Submission WHERE SubmissionID=p_SubmissionID;
+  IF v_Assignment IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_NOT_FOUND'; END IF;
+  SELECT SectionID,MaxScore INTO v_Section,v_MaxScore FROM Assessment WHERE AssessmentID=v_Assignment;
+  SET v_EnrollmentSection=v_Section;
+  -- Cùng T10: khóa Enrollment trước khi khóa tập lượt nộp để tuần tự hóa nộp/chấm.
+  SELECT EnrollmentID,EnrollmentStatus INTO v_Enrollment,v_EnrollmentStatus FROM Enrollment
+    WHERE StudentID=v_Student AND SectionID=v_Section FOR UPDATE;
+  IF v_Enrollment IS NULL OR v_EnrollmentStatus='WITHDRAWN' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION';
+  END IF;
+  SELECT SectionID,MaxScore INTO v_Section,v_MaxScore FROM Assessment WHERE AssessmentID=v_Assignment FOR SHARE;
+  IF v_Section<>v_EnrollmentSection THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION'; END IF;
+  SELECT PrimaryInstructorID INTO v_Instructor FROM CourseSection WHERE SectionID=v_Section FOR SHARE;
+  IF v_Instructor IS NULL OR v_Instructor<>p_ActorID THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_FORBIDDEN';
+  END IF;
+  SELECT AccountStatus INTO v_StudentStatus FROM UserAccount WHERE UserID=v_Student FOR SHARE;
+  IF v_StudentStatus<>'ACTIVE' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION'; END IF;
+  IF p_Score IS NULL OR p_Score<0 OR p_Score>v_MaxScore THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_SCORE_RANGE';
+  END IF;
+  SELECT SubmissionID INTO v_Submission FROM Submission
+    WHERE SubmissionID=p_SubmissionID AND AssignmentID=v_Assignment AND StudentID=v_Student
+      AND SubmissionStatus='SUBMITTED' FOR UPDATE;
+  IF v_Submission IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION'; END IF;
+  -- D06: mới nhất = AttemptNo cao nhất trong các lượt SUBMITTED; DRAFT không thay lượt cấp điểm.
+  SELECT SubmissionID INTO v_Latest FROM Submission
+    WHERE AssignmentID=v_Assignment AND StudentID=v_Student AND SubmissionStatus='SUBMITTED'
+    ORDER BY AttemptNo DESC LIMIT 1 FOR UPDATE;
+  IF v_Latest<>p_SubmissionID THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION'; END IF;
+  UPDATE Submission SET Score=p_Score,StaffID=p_ActorID WHERE SubmissionID=p_SubmissionID;
+  SELECT GradeID INTO v_Grade FROM Grade
+    WHERE EnrollmentID=v_Enrollment AND AssessmentID=v_Assignment FOR UPDATE;
+  IF v_Grade IS NULL THEN
+    INSERT INTO Grade(EnrollmentID,AssessmentID,StaffID,Score,GradedAt,IsPublished)
+      VALUES(v_Enrollment,v_Assignment,p_ActorID,p_Score,UTC_TIMESTAMP(),p_Publish);
+    SET v_Grade=LAST_INSERT_ID();
+  ELSE
+    UPDATE Grade SET StaffID=p_ActorID,Score=p_Score,GradedAt=UTC_TIMESTAMP(),IsPublished=p_Publish
+      WHERE GradeID=v_Grade;
+  END IF;
   COMMIT;
+  SELECT v_Grade AS GradeID,p_Score AS Score,p_Publish AS IsPublished;
+END$$
+
+-- T27/TV05: validation dùng chung cho trigger Grade INSERT/UPDATE, không ghi dữ liệu.
+DROP PROCEDURE IF EXISTS sp_TV05_ValidateGrade$$
+CREATE PROCEDURE sp_TV05_ValidateGrade(IN p_EnrollmentID INT UNSIGNED,IN p_AssessmentID INT UNSIGNED,
+  IN p_StaffID INT UNSIGNED,IN p_Score DECIMAL(8,2),IN p_Published BOOLEAN)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_Section INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollmentSection INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxScore DECIMAL(8,2);
+  DECLARE v_Status VARCHAR(12);
+  DECLARE v_Instructor INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Staff INT UNSIGNED DEFAULT NULL;
+  SELECT SectionID,EnrollmentStatus INTO v_EnrollmentSection,v_Status FROM Enrollment
+    WHERE EnrollmentID=p_EnrollmentID FOR SHARE;
+  SELECT SectionID,MaxScore INTO v_Section,v_MaxScore FROM Assessment
+    WHERE AssessmentID=p_AssessmentID FOR SHARE;
+  IF v_Section IS NULL OR v_EnrollmentSection IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_NOT_FOUND';
+  END IF;
+  IF v_Section<>v_EnrollmentSection OR v_Status='WITHDRAWN' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION';
+  END IF;
+  SELECT PrimaryInstructorID INTO v_Instructor FROM CourseSection WHERE SectionID=v_Section FOR SHARE;
+  SELECT s.UserID INTO v_Staff FROM Staff s JOIN UserAccount u ON u.UserID=s.UserID
+    WHERE s.UserID=p_StaffID AND u.AccountStatus='ACTIVE' FOR SHARE;
+  IF v_Staff IS NULL OR v_Instructor IS NULL OR v_Instructor<>p_StaffID THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_FORBIDDEN';
+  END IF;
+  IF p_Score IS NULL OR p_Score<0 OR p_Score>v_MaxScore THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_SCORE_RANGE';
+  END IF;
+  IF p_Published IS NULL OR p_Published NOT IN (0,1) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_INPUT';
+  END IF;
 END$$
 
 -- Đường đọc và đăng nhập mẫu để thử web ngay. Tất cả nhận ActorID từ session phía server.
@@ -199,6 +294,15 @@ FROM Grade g JOIN Enrollment e ON e.EnrollmentID = g.EnrollmentID
 JOIN Assessment x ON x.AssessmentID = g.AssessmentID AND x.SectionID = e.SectionID
 JOIN CourseSection c ON c.SectionID = e.SectionID
 WHERE e.StudentID = p_ActorID AND e.EnrollmentStatus <> 'WITHDRAWN' AND g.IsPublished = TRUE
+  -- T28/D06: không hiển thị Grade cũ như điểm hiện hành của lượt mới chưa chấm.
+  AND NOT EXISTS (
+    SELECT 1 FROM Submission s WHERE s.StudentID=e.StudentID AND s.AssignmentID=g.AssessmentID
+      AND s.SubmissionStatus='SUBMITTED'
+      AND NOT EXISTS (SELECT 1 FROM Submission newer
+        WHERE newer.AssignmentID=s.AssignmentID AND newer.StudentID=s.StudentID
+          AND newer.SubmissionStatus='SUBMITTED' AND newer.AttemptNo>s.AttemptNo)
+      AND (s.Score IS NULL OR NOT (s.Score <=> g.Score) OR NOT (s.StaffID <=> g.StaffID))
+  )
 ORDER BY g.GradedAt DESC, g.GradeID DESC$$
 
 -- T07/TV02: Đơn vị đăng ký là GroupID (1 THEORY + tối đa 1 PRACTICE cùng CourseID, SemesterID, trạng thái OPEN).
