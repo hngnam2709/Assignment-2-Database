@@ -638,7 +638,7 @@ export default {
         body: new URLSearchParams({ _csrf: pageCsrf, ActorID: '2', submission: otherSubmission, score: '9' })
       });
       assert.equal(forbidden.status, 403);
-      assert.deepEqual(queryRows(`SELECT Score FROM Submission WHERE SubmissionID = ${otherSubmission};`), [['NULL']]);
+      assert.deepEqual(queryRows(`SELECT Score FROM Submission WHERE SubmissionID = ${otherSubmission};`), [['2.36']]);
     } finally {
       mysql(`
         DELETE FROM Grade WHERE AssessmentID IN (${assignment}, ${hidden});

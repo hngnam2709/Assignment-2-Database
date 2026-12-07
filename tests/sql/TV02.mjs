@@ -245,8 +245,9 @@ export default {
       const eTheory = Number(rows[0][0]);
 
       // Thêm 1 bản ghi Grade để kiểm chứng rút môn không làm mất lịch sử
-      mysql(`INSERT INTO Assessment (SectionID,StaffID,Title,Description,CreatedAt,MaxScore) VALUES (${secTheory},2,'FXT02 BT15','m',UTC_TIMESTAMP(),10);`);
-      const assessId = Number(call("SELECT AssessmentID FROM Assessment WHERE Title='FXT02 BT15';")[0]);
+      call(`CALL sp_Admin_ReassignInstructor(1, ${secTheory}, 2);`);
+      const assessId = Number(call(`CALL sp_CreateAssignment(2,${secTheory},'FXT02 BT15','m',10,3,
+        UTC_TIMESTAMP()-INTERVAL 1 HOUR,UTC_TIMESTAMP()+INTERVAL 1 DAY,TRUE);`)[0]);
       mysql(`INSERT INTO Grade (EnrollmentID,AssessmentID,StaffID,Score,GradedAt,IsPublished) VALUES (${eTheory},${assessId},2,8.5,UTC_TIMESTAMP(),TRUE);`);
 
       // Sai quyền / tham số sai / không tồn tại
@@ -393,6 +394,13 @@ export default {
       assert.equal(dupRes.status, 409);
       assert.match(await dupRes.text(), /E_DUPLICATE_ENROLLMENT/);
 
+      // Ghi điểm khi sinh viên còn học, bằng đúng giảng viên phụ trách lớp.
+      call(`CALL sp_Admin_ReassignInstructor(1, ${secTheory}, 2);`);
+      const assessId = Number(call(`CALL sp_CreateAssignment(2,${secTheory},'FXT02 BT38','m',10,3,
+        UTC_TIMESTAMP()-INTERVAL 1 HOUR,UTC_TIMESTAMP()+INTERVAL 1 DAY,TRUE);`)[0]);
+      mysql(`INSERT INTO Grade (EnrollmentID,AssessmentID,StaffID,Score,GradedAt,IsPublished)
+        VALUES (${enrollId},${assessId},2,9.0,UTC_TIMESTAMP(),TRUE);`);
+
       // (3) Admin cập nhật trạng thái -> 303 & cả 2 dòng thành WITHDRAWN
       const updRes = await postForm(base, admin, `/enrollments/${enrollId}/update`, { status: 'WITHDRAWN' });
       assert.equal(updRes.status, 303);
@@ -403,9 +411,6 @@ export default {
       assert.equal((await postForm(base, student, `/enrollments/${enrollId}/delete`, {})).status, 403);
 
       // (5) Xóa ghi danh có lịch sử Grade -> 409 E_DELETE_HAS_HISTORY, DB vẫn giữ nguyên 2 dòng
-      mysql(`INSERT INTO Assessment (SectionID,StaffID,Title,Description,CreatedAt,MaxScore) VALUES (${secTheory},2,'FXT02 BT38','m',UTC_TIMESTAMP(),10);`);
-      const assessId = Number(call("SELECT AssessmentID FROM Assessment WHERE Title='FXT02 BT38';")[0]);
-      mysql(`INSERT INTO Grade (EnrollmentID,AssessmentID,StaffID,Score,GradedAt,IsPublished) VALUES (${enrollId},${assessId},2,9.0,UTC_TIMESTAMP(),TRUE);`);
       const delHist = await postForm(base, admin, `/enrollments/${enrollId}/delete`, {});
       assert.equal(delHist.status, 409);
       assert.match(await delHist.text(), /E_DELETE_HAS_HISTORY/);

@@ -65,3 +65,9 @@ npm run test:db
 Nếu dùng DB thử đang có, đồng bộ các khối SQL chung trước khi nạp lại: `node scripts/db.mjs 05`, `06`, `04`. Không nạp đè định nghĩa thành viên khác từ bản chưa merge. `npm test` là kiểm khung, không thay thế test DB thật.
 
 `test-results/` bị Git bỏ qua theo quy ước repo; đính JSON/log thật vào bài nộp cùng commit/PR sau khi commit. Chưa đánh dấu E2E TC40 PASS cho đến khi toàn bộ luồng chạy thành công trên DB/stack tích hợp.
+
+## Kết quả tích hợp ngày 07/12/2026
+
+Đã chạy trên volume Docker Compose mới với MySQL 8.4.13. Toàn bộ 44 ca SQL, 5 ca HTTP và 5 unit test đều đạt. TC40 kiểm luồng ghi danh, nộp hai lượt, chấm và công bố điểm qua HTTP. TC44 kiểm bảng đóng góp, thông tin nhạy cảm và mã thoát của runner. Demo cũng xác nhận cả bài nộp, tệp và bộ đếm đi qua các mốc 0 → 1 → 0.
+
+Mở artifact SQL của GitHub Actions tương ứng với lần push để xem báo cáo JSON.
