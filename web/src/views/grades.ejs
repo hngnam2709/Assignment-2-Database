@@ -1,14 +1,32 @@
-<%- include('partials/head') %>
+<%- include('partials/head', { page: 'grades' }) %>
 <% if (teacher) { %>
-<section><h2>Bài nộp của lớp phụ trách</h2>
-<%- include('partials/table',{rows, columns:[['SubmissionID','Mã nộp'],['Title','Bài tập'],['SectionCode','Lớp'],['StudentID','Mã SV'],['AttemptNo','Lần'],['MaxScore','Tối đa'],['Score','Điểm']], empty:'Chưa có bài nộp tại lớp bạn phụ trách.'}) %>
-</section><section><h2>Ghi điểm</h2>
-<p>Chấm lần nộp đã gửi mới nhất của sinh viên cho mỗi bài tập. Bản nháp không tính; các lần nộp cũ được giữ để xem lịch sử.</p>
-<form class="row" method="post" action="/grades"><%- include('partials/token') %>
-<label>Mã bài nộp<input name="submission" type="number" min="1" required></label>
-<label>Điểm<input name="score" type="number" step="0.01" min="0" required></label>
-<label class="tick"><input type="checkbox" name="publish" value="1"> Công bố</label><button>Lưu điểm</button>
-</form></section>
-<% } else { %><section>
-<%- include('partials/table',{rows, columns:[['Title','Hoạt động'],['SectionCode','Lớp'],['Score','Điểm'],['MaxScore','Tối đa'],['ScorePercent','Tỷ lệ (%)']], empty:'Bạn chưa có điểm được công bố.'}) %>
-</section><% } %><%- include('partials/foot') %>
+<%- include('partials/section-nav', { links: [['danh-sach', 'Bài nộp'], ['ghi-diem', 'Ghi điểm']] }) %>
+<div class="work-grid has-form">
+<section class="panel" id="danh-sach" tabindex="-1">
+<div class="panel-head"><h2>Bài nộp của lớp phụ trách</h2></div>
+<div class="panel-body">
+<%- include('partials/table',{tableLabel:'Bài nộp của lớp phụ trách', rows, columns:[['SubmissionID','Mã nộp'],['Title','Bài tập'],['SectionCode','Lớp'],['StudentID','Mã SV'],['AttemptNo','Lần'],['MaxScore','Tối đa'],['Score','Điểm']], empty:'Chưa có bài nộp tại lớp bạn phụ trách.'}) %>
+</div>
+</section>
+<section class="panel" id="ghi-diem" tabindex="-1">
+<div class="panel-head"><h2>Ghi điểm</h2></div>
+<div class="panel-body">
+<p class="form-note">Chấm lần nộp đã gửi mới nhất của sinh viên cho mỗi bài tập. Bản nháp không tính; các lần nộp cũ được giữ để xem lịch sử.</p>
+<form class="stack" method="post" action="/grades"><%- include('partials/token') %>
+  <label>Mã bài nộp<input name="submission" type="number" min="1" required></label>
+  <label>Điểm<input name="score" type="number" step="0.01" min="0" required></label>
+  <label class="tick"><input type="checkbox" name="publish" value="1"> Công bố</label>
+  <button type="submit">Lưu điểm</button>
+</form>
+</div>
+</section>
+</div>
+<% } else { %>
+<section class="panel">
+<div class="panel-head"><h2>Bảng điểm</h2><span class="panel-meta"><%= rows.length %> đầu điểm đã công bố</span></div>
+<div class="panel-body">
+<%- include('partials/table',{tableLabel:'Bảng điểm đã công bố', rows, columns:[['Title','Hoạt động'],['SectionCode','Lớp'],['Score','Điểm'],['MaxScore','Tối đa'],['ScorePercent','Tỷ lệ (%)']], empty:'Bạn chưa có điểm được công bố.'}) %>
+</div>
+</section>
+<% } %>
+<%- include('partials/foot') %>

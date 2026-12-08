@@ -1,0 +1,113 @@
+<%
+  const admin = actor.RoleName === 'ADMIN';
+  const editable = tab === 'resources' || tab === 'announcements';
+  const assessment = tab === 'assignments' || tab === 'quiz';
+  const formAction = '/teaching/' + section.SectionID + '/' + tab;
+%>
+<%- include('partials/head', { page: admin ? 'admin' : 'teaching', courseDetail: true }) %>
+<div class="course-context">
+  <span class="course-cover" style="--course-preview: teaching-<%= section.SectionID %>" aria-hidden="true"><%= section.CourseCode %></span>
+  <div>
+    <strong>Lớp <%= section.SectionCode %> · Mã <%= section.SectionID %></strong>
+    <span><%= section.ComponentType === 'THEORY' ? 'Lý thuyết' : 'Thực hành' %> · Phòng <%= section.RoomCode %></span>
+    <a href="<%= admin ? '/admin/data?table=sections' : '/teaching' %>">Danh sách lớp</a>
+  </div>
+</div>
+
+<nav class="course-tabs" aria-label="Nội dung lớp">
+  <% for (const [key, title] of tabs) { %>
+  <a href="/teaching/<%= section.SectionID %>?tab=<%= key %>"<%- key === tab ? ' aria-current="page"' : '' %>><%= title %></a>
+  <% } %>
+</nav>
+
+<section class="panel course-detail-panel">
+  <div class="panel-head"><h2><%= tabs.get(tab) %></h2><span class="panel-meta"><%= rows.length %> mục</span></div>
+  <div class="panel-body">
+    <% if (!rows.length) { %><p class="empty">Chưa có dữ liệu ở mục này.</p><% } %>
+    <ul class="course-content-list">
+      <% for (const item of rows) { %>
+      <li class="course-content-item">
+        <h3><%= item.Title %></h3>
+        <% if (editable) { %>
+          <p class="course-meta"><%= tab === 'announcements' ? item.PostedAt + ' UTC' : types[item.ResourceType] + ' · Mở ' + item.StartDate %></p>
+          <% if (item.Content || item.Description) { %><p class="course-copy"><%= item.Content ?? item.Description %></p><% } %>
+          <% if (item.link) { %><a href="<%= item.link %>">Mở tài liệu</a><% } %>
+          <details class="record-edit">
+            <summary>Chỉnh sửa</summary>
+            <%- include('partials/teaching-content-form', { item, action: formAction }) %>
+            <form method="post" action="<%= formAction %>" class="record-delete" data-confirm="Xóa nội dung này khỏi lớp?">
+              <%- include('partials/token') %>
+              <input type="hidden" name="item" value="<%= item.AnnouncementID ?? item.ResourceID %>">
+              <button class="danger" name="intent" value="delete">Xóa</button>
+            </form>
+          </details>
+        <% } else if (assessment) { %>
+          <p class="course-meta">#<%= item.AssessmentID %> · Mở <%= item.OpenDate ?? item.OpenTime %> · Đóng <%= item.DueDate ?? item.CloseTime %> UTC</p>
+          <p class="course-meta">Điểm tối đa <%= item.MaxScore %> · <%= tab === 'quiz' ? item.DurationMinutes + ' phút' : item.SubmissionCount + ' lượt nộp' %></p>
+          <% if (item.Description) { %><p class="course-copy"><%= item.Description %></p><% } %>
+          <details class="record-edit">
+            <summary>Chỉnh sửa</summary>
+            <%- include('partials/assessment-form', { item, action: formAction }) %>
+            <% if (item.HasHistory) { %>
+              <p class="course-meta">Đã có lịch sử học tập. Có thể sửa thông tin phù hợp với dữ liệu đã ghi.</p>
+            <% } else { %>
+            <form class="record-delete" method="post" action="<%= formAction %>" data-confirm="Xóa hoạt động này?">
+              <%- include('partials/token') %><input type="hidden" name="item" value="<%= item.AssessmentID %>">
+              <button class="danger" name="intent" value="delete">Xóa</button>
+            </form>
+            <% } %>
+          </details>
+          <% if (tab === 'assignments') { %>
+            <details class="record-edit">
+              <summary>Tệp đính kèm (<%= item.attachments.length %>)</summary>
+              <% for (const attachment of item.attachments) { %>
+                <form class="row record-delete" method="post" action="/teaching/<%= section.SectionID %>/attachments">
+                  <%- include('partials/token') %>
+                  <input type="hidden" name="assignment" value="<%= item.AssessmentID %>">
+                  <input type="hidden" name="oldUrl" value="<%= attachment.stored %>">
+                  <label>Liên kết<input type="url" name="url" value="<%= attachment.url ?? attachment.stored %>" maxlength="500" required></label>
+                  <button name="intent" value="save">Lưu liên kết</button>
+                  <button class="danger" name="intent" value="delete" formnovalidate>Xóa</button>
+                </form>
+              <% } %>
+              <form class="row record-delete" method="post" action="/teaching/<%= section.SectionID %>/attachments">
+                <%- include('partials/token') %>
+                <input type="hidden" name="assignment" value="<%= item.AssessmentID %>">
+                <label>Liên kết mới<input type="url" name="url" maxlength="500" placeholder="https://…" required></label>
+                <button name="intent" value="save">Thêm liên kết</button>
+              </form>
+            </details>
+          <% } %>
+        <% } else { %>
+          <p class="course-meta">#<%= item.SubmissionID %> · <%= item.FullName %> (<%= item.StudentCode %>) · Lần <%= item.AttemptNo %> · <%= item.SubmittedAt %> UTC</p>
+          <p>Điểm <%= item.Score ?? '—' %> / <%= item.MaxScore %><%= item.Latest && item.IsPublished ? ' · Đã công bố' : '' %></p>
+          <% for (const file of item.links) { %><a class="file-link" href="<%= file.url %>"><%= file.name %></a><% } %>
+          <% if (!admin && item.Latest && item.CanGrade) { %>
+          <form class="row record-delete" method="post" action="/teaching/<%= section.SectionID %>/grades">
+            <%- include('partials/token') %>
+            <input type="hidden" name="submission" value="<%= item.SubmissionID %>">
+            <label>Điểm<input name="score" type="number" min="0" max="<%= item.MaxScore %>" step="0.01" value="<%= item.Score ?? '' %>" required></label>
+            <label class="tick"><input type="checkbox" name="publish" value="1"<%- item.IsPublished ? ' checked' : '' %>> Công bố</label>
+            <button>Lưu điểm</button>
+          </form>
+          <% } %>
+        <% } %>
+      </li>
+      <% } %>
+    </ul>
+  </div>
+</section>
+
+<% if (editable || assessment) { %>
+<section class="panel">
+  <div class="panel-head"><h2><%= tab === 'announcements' ? 'Đăng thông báo' : tab === 'resources' ? 'Thêm tài liệu' : (tab === 'quiz' ? 'Tạo quiz' : 'Tạo bài tập') %></h2></div>
+  <div class="panel-body">
+    <% if (editable) { %>
+      <%- include('partials/teaching-content-form', { item: null, action: formAction }) %>
+    <% } else { %>
+      <%- include('partials/assessment-form', { item: null, action: formAction }) %>
+    <% } %>
+  </div>
+</section>
+<% } %>
+<%- include('partials/foot') %>

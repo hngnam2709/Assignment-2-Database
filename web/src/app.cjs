@@ -4,8 +4,12 @@ const path = require('node:path');
 const { authRoutes, sessionState, allow } = require('./routes/auth.cjs');
 const { enrollmentRoutes } = require('./routes/enrollments.cjs');
 const { learningRoutes } = require('./routes/learning.cjs');
+const { courseList, courseRoutes } = require('./routes/courses.cjs');
+const { teachingRoutes } = require('./routes/teaching.cjs');
+const { loadDashboard } = require('./routes/dashboard.cjs');
 const { reportRoutes } = require('./routes/reports.cjs');
 const { adminRoutes } = require('./routes/admin.cjs');
+const { adminDataRoutes } = require('./routes/admin-data.cjs');
 const { publicError } = require('./errors.cjs');
 
 function createApp(db, secret) {
@@ -23,8 +27,14 @@ function createApp(db, secret) {
   app.use(session({ name: 'lms.sid', secret, resave: false, saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', maxAge: 2 * 60 * 60 * 1000 } }));
   app.use(sessionState(db), authRoutes(db));
-  app.get('/', allow('ADMIN', 'STUDENT', 'STAFF'), (_req, res) => res.render('home', { title: 'Lớp học' }));
-  app.use(enrollmentRoutes(db), learningRoutes(db), reportRoutes(db), adminRoutes(db));
+  const listStudentCourses = courseList(db);
+  app.get('/', allow('ADMIN', 'STUDENT', 'STAFF'), async (req, res) => {
+    if (req.actor.RoleName === 'STUDENT') return listStudentCourses(req, res);
+    const dashboard = await loadDashboard(db, req.actor);
+    res.render('home', { title: 'Bảng điều khiển', dashboard });
+  });
+  app.use(courseRoutes(db, listStudentCourses), teachingRoutes(db), enrollmentRoutes(db), learningRoutes(db),
+    reportRoutes(db), adminRoutes(db), adminDataRoutes(db));
   app.use((_req, res) => res.status(404).render('error', { title: 'Không tìm thấy', message: 'Đường dẫn không tồn tại.' }));
   app.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);

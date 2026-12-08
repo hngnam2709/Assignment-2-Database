@@ -33,6 +33,37 @@ function score(value) {
   return value; // mysql2 chuyển tiếp dạng thập phân chính xác tới DECIMAL.
 }
 
+function requiredText(value, label, limit) {
+  const result = text(value, label, limit);
+  if (!result) throw new InputError(label + ' là bắt buộc.');
+  return result;
+}
+
+function sqlDate(value, label) {
+  if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) throw new InputError(label + ' không hợp lệ.');
+  const parsed = new Date(value + 'T00:00:00Z');
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new InputError(label + ' không hợp lệ.');
+  }
+  return value;
+}
+
+function sqlDateTime(value, label) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value)) {
+    throw new InputError(label + ' phải là ngày giờ UTC hợp lệ.');
+  }
+  return sqlDate(value.slice(0, 10), label) + ' ' + value.slice(11) + (value.length === 16 ? ':00' : '');
+}
+
+function publicLink(value) {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function fileMetadata(form) {
   const FileName = text(form.fileName, 'Tên file', 200);
   const FileURL = text(form.fileURL, 'URL file', 500);
@@ -45,4 +76,4 @@ function fileMetadata(form) {
   const FileSize = integer(form.fileSize, 'Dung lượng (byte)', { min: 0 });
   return [{ FileName, FileURL, FileSize }];
 }
-module.exports = { InputError, integer, status, text, score, fileMetadata, statuses };
+module.exports = { InputError, integer, status, text, requiredText, score, sqlDate, sqlDateTime, publicLink, fileMetadata, statuses };

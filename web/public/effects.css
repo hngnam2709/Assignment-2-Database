@@ -1,0 +1,205 @@
+:root {
+  --ease-out: cubic-bezier(.18, .76, .27, 1);
+  --effect-shadow: 0 10px 26px #152b211c;
+}
+
+::selection { color: #142e25; background: #dfead1; }
+
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 4px #215a431a; }
+label:focus-within { color: var(--accent-hover); }
+input:user-invalid { border-color: #ac5544; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .topbar, .guest-bar { view-transition-name: site-header; }
+  .course-cover { view-transition-name: var(--course-preview, none); }
+  .course-tabs a[aria-current] { view-transition-name: current-course-tab; }
+  .course-detail-panel .panel-body { view-transition-name: course-content; }
+
+  ::view-transition-old(root) { animation: page-out 220ms ease-in both; }
+  ::view-transition-new(root) { animation: page-in 380ms var(--ease-out) both; }
+  ::view-transition-group(*) { animation-duration: 380ms; animation-timing-function: var(--ease-out); }
+  ::view-transition-old(course-content) { animation: fade-out 145ms ease-out both; }
+  ::view-transition-new(course-content) { animation: page-in 340ms var(--ease-out) both; }
+
+  .page-heading { animation: rise-in 540ms var(--ease-out) backwards; }
+  .breadcrumb { animation: rise-in 430ms var(--ease-out) backwards; }
+  .course-context, .course-tabs { animation: rise-in 550ms var(--ease-out) 75ms backwards; }
+  :where(.main > .panel, .dashboard-grid > section, .work-grid > section, .report-grid > section) {
+    animation: rise-in 570ms var(--ease-out) 95ms backwards;
+  }
+  :where(.dashboard-grid, .work-grid, .report-grid) > section:nth-child(2) { animation-delay: 165ms; }
+  :where(.work-grid, .report-grid) > section:nth-child(3) { animation-delay: 215ms; }
+  .panel:target { animation: target-pulse 1s ease-out; }
+  .notice, .result { animation: feedback-in 470ms var(--ease-out) backwards; }
+  .error-panel { animation: feedback-in 480ms var(--ease-out) backwards; }
+
+  .auth-main { animation: rise-in 620ms var(--ease-out) backwards; }
+  .auth-cover { animation: cover-in 810ms var(--ease-out) backwards; }
+  .auth-panel h1 { animation: rise-in 560ms var(--ease-out) 100ms backwards; }
+  .auth-panel label { animation: rise-in 480ms var(--ease-out) 155ms backwards; }
+  .auth-panel label + label { animation-delay: 220ms; }
+  .auth-panel button { animation: rise-in 480ms var(--ease-out) 280ms backwards; }
+
+  .welcome {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    animation: rise-in 620ms var(--ease-out) 65ms backwards;
+  }
+  .welcome h2 { position: relative; animation: rise-in 700ms var(--ease-out) 155ms backwards; }
+  .welcome::after, .auth-cover::after {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(108deg, transparent 38%, #fffdf331 49%, transparent 61%);
+    content: "";
+    animation: light-pass 1.25s var(--ease-out) 150ms both;
+  }
+  .auth-cover { position: relative; overflow: hidden; }
+  .stat-card { animation: rise-in 520ms var(--ease-out) 135ms backwards; }
+  .stat-card:nth-child(2) { animation-delay: 195ms; }
+  .stat-card:nth-child(3) { animation-delay: 255ms; }
+  .stat-card strong { transform-origin: left center; animation: number-in 550ms var(--ease-out) 250ms backwards; }
+  .stat-card:nth-child(2) strong { animation-delay: 310ms; }
+  .stat-card:nth-child(3) strong { animation-delay: 370ms; }
+
+  :where(.course-list, .course-content-list, .preview-list, .shortcut-list) > :nth-child(-n+6) {
+    animation: rise-in 460ms var(--ease-out) var(--stagger, 135ms) backwards;
+  }
+  :where(.course-list, .course-content-list, .preview-list, .shortcut-list) > :nth-child(2) { --stagger: 185ms; }
+  :where(.course-list, .course-content-list, .preview-list, .shortcut-list) > :nth-child(3) { --stagger: 235ms; }
+  :where(.course-list, .course-content-list, .preview-list, .shortcut-list) > :nth-child(4) { --stagger: 285ms; }
+  :where(.course-list, .course-content-list, .preview-list, .shortcut-list) > :nth-child(5) { --stagger: 335ms; }
+  :where(.course-list, .course-content-list, .preview-list, .shortcut-list) > :nth-child(6) { --stagger: 385ms; }
+
+  .account-menu[open] .logout {
+    transform-origin: top right;
+    animation: menu-in 300ms var(--ease-out) backwards;
+  }
+  .nav a, .course-tabs a, .section-nav a, .account, .account::after {
+    transition: background-color 180ms, color 180ms, border-color 180ms, transform 220ms var(--ease-out);
+  }
+  .nav a:active, .course-tabs a:active, .section-nav a:active, .account:active { transform: scale(.96); }
+
+  input, select {
+    transition: border-color 160ms, background-color 160ms, box-shadow 220ms var(--ease-out);
+  }
+  input:user-invalid { animation: input-shake 260ms var(--ease-out); }
+  .tick input:checked { animation: number-in 260ms var(--ease-out); }
+  tbody tr { transition: background-color 160ms; }
+
+  button, .button {
+    position: relative;
+    overflow: hidden;
+    transition: background-color 160ms, border-color 160ms, box-shadow 200ms var(--ease-out), scale 200ms var(--ease-out);
+  }
+  :where(button, .button):active { scale: .97; }
+  .press-ripple {
+    position: absolute;
+    width: var(--ripple-size);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: currentColor;
+    pointer-events: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .course-row, .stat-card, .shortcut { position: relative; isolation: isolate; }
+    :where(.course-row, .stat-card, .shortcut, .welcome)::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(ellipse 230px 155px at var(--pointer-x, 50%) var(--pointer-y, 50%), #bdd3b659, transparent);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 230ms;
+      content: "";
+    }
+    :where(.course-row, .stat-card, .shortcut, .welcome):hover::before { opacity: 1; }
+    .welcome::before { background: radial-gradient(ellipse 285px 200px at var(--pointer-x, 50%) var(--pointer-y, 50%), #f0dfac27, transparent); }
+    .course-row, .stat-card, .shortcut { transition: background-color 200ms, box-shadow 230ms var(--ease-out), translate 230ms var(--ease-out); }
+    .stat-card:hover { box-shadow: var(--effect-shadow); translate: 0 -4px; }
+    .shortcut:hover { translate: 2px 0; }
+    .course-cover, .course-arrow, .shortcut::after, .shortcut-icon, .nav-icon, .avatar {
+      transition: transform 250ms var(--ease-out);
+    }
+    .course-row:hover .course-cover { transform: translateY(-2px) scale(1.035); }
+    .course-row:hover .course-arrow, .shortcut:hover::after { transform: translateX(5px); }
+    .shortcut:hover .shortcut-icon, .nav a:hover .nav-icon { transform: translateY(-2px) rotate(-8deg); }
+    .account:hover .avatar { transform: scale(1.07); }
+    :where(button, .button):hover { box-shadow: 0 4px 12px #152b2124; }
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .workspace::after {
+      position: fixed;
+      z-index: 4;
+      inset: 0 0 auto;
+      height: 3px;
+      background: linear-gradient(90deg, #79977e, #e2c788);
+      pointer-events: none;
+      transform-origin: left;
+      animation: scroll-progress linear both;
+      animation-timeline: scroll(root block);
+      content: "";
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    .course-list > li:nth-child(n+7), .course-content-list > li:nth-child(n+7) {
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press-ripple { display: none; }
+}
+
+@keyframes rise-in {
+  from { opacity: .12; translate: 0 13px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes number-in {
+  from { opacity: .3; scale: .78; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes cover-in {
+  from { scale: 1.05; filter: saturate(.82); }
+  to { scale: 1; filter: saturate(1); }
+}
+@keyframes light-pass {
+  from { translate: -100% 0; }
+  to { translate: 100% 0; }
+}
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-5px) scale(.93); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes target-pulse {
+  from { box-shadow: 0 0 0 5px #79977e45; }
+  to { box-shadow: 0 2px 5px #152b2110; }
+}
+@keyframes feedback-in {
+  from { opacity: .2; translate: 0 7px; scale: .985; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes input-shake {
+  25% { translate: -3px 0; }
+  60% { translate: 3px 0; }
+}
+@keyframes scroll-progress {
+  from { scale: 0 1; }
+  to { scale: 1 1; }
+}
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes page-out { to { opacity: 0; translate: -8px 0; } }
+@keyframes page-in {
+  from { opacity: .4; translate: 10px 0; }
+  to { opacity: 1; translate: 0 0; }
+}

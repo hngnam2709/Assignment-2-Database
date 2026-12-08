@@ -1,0 +1,29 @@
+<section class="panel" aria-labelledby="teaching-list">
+  <div class="panel-head">
+    <h2 id="teaching-list">Lớp phụ trách</h2>
+    <% if (sections) { %><span class="panel-meta"><%= sections.length %> lớp học phần</span><% } %>
+  </div>
+  <div class="panel-body">
+    <% if (sections == null) { %><p class="empty">Chưa tải được danh sách lớp.</p>
+    <% } else if (!sections.length) { %><p class="empty">Bạn chưa được phân công lớp nào.</p>
+    <% } else { %>
+    <ul class="course-list">
+      <% for (const section of sections) { %>
+      <li>
+        <a class="course-row" href="/teaching/<%= section.SectionID %>">
+          <span class="course-cover" style="--course-preview: teaching-<%= section.SectionID %>" aria-hidden="true"><%= section.CourseCode %></span>
+          <span class="course-info">
+            <span class="course-meta"><%= section.CourseCode %> · Lớp <%= section.SectionCode %></span>
+            <strong><%= section.CourseName %></strong>
+            <span><%= section.ComponentType === 'THEORY' ? 'Lý thuyết' : 'Thực hành' %> · Phòng <%= section.RoomCode %></span>
+            <span class="course-meta">Học kỳ <%= section.TermNo %> · <%= section.AcademicYear %></span>
+          </span>
+          <span class="status-label" data-status="<%= section.SectionStatus === 'OPEN' ? 'ACTIVE' : section.SectionStatus %>"><%= { OPEN: 'Đang mở', CLOSED: 'Đã đóng', CANCELLED: 'Đã hủy' }[section.SectionStatus] ?? section.SectionStatus %></span>
+          <span class="course-arrow" aria-hidden="true">›</span>
+        </a>
+      </li>
+      <% } %>
+    </ul>
+    <% } %>
+  </div>
+</section>

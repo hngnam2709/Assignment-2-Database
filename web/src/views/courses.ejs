@@ -1,0 +1,41 @@
+<%- include('partials/head', { page: 'courses' }) %>
+<section class="panel" aria-labelledby="course-overview">
+  <div class="panel-head">
+    <h2 id="course-overview">Tổng quan môn học</h2>
+    <span class="panel-meta"><%= courses.length %> nhóm lớp</span>
+  </div>
+  <div class="panel-body">
+    <form class="row course-filter" method="get" action="/courses">
+      <label class="course-search">Tìm môn học
+        <input type="search" name="q" maxlength="120" value="<%= query %>" placeholder="Tên môn, mã môn hoặc khoa">
+      </label>
+      <button type="submit">Tìm kiếm</button>
+    </form>
+    <% if (!courses.length) { %>
+    <p class="empty">
+      <% if (query) { %>Không tìm thấy môn phù hợp. <a href="/courses">Xóa tìm kiếm</a>
+      <% } else { %>Bạn chưa có môn học nào được ghi danh.<% } %>
+    </p>
+    <% } else { %>
+    <ul class="course-list">
+      <% for (const course of courses) { %>
+      <li>
+        <a class="course-row" href="/courses/<%= course.GroupID %>">
+          <span class="course-cover" style="--course-preview: course-<%= course.GroupID %>" aria-hidden="true"><%= course.CourseCode %></span>
+          <span class="course-info">
+            <span class="course-meta"><%= course.CourseCode %> · Nhóm <%= course.GroupCode %></span>
+            <strong><%= course.CourseName %></strong>
+            <span><%= course.FacultyName %></span>
+            <span class="course-meta">Lớp <%= course.SectionCodes %> · Học kỳ <%= course.TermNo %> · <%= course.AcademicYear %></span>
+          </span>
+          <% const status = course.CourseAccess === 'ACTIVE' ? 'Đang học' : 'Đã hoàn thành'; %>
+          <span class="status-label" data-status="<%= course.CourseAccess %>"><%= status %></span>
+          <span class="course-arrow" aria-hidden="true">›</span>
+        </a>
+      </li>
+      <% } %>
+    </ul>
+    <% } %>
+  </div>
+</section>
+<%- include('partials/foot') %>

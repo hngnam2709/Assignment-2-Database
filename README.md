@@ -17,8 +17,8 @@ Khi `db` hiện `healthy` và `web` hiện `Up`, mở **http://localhost:3000**.
 | Đăng nhập | Thử ngay | Khi viết xong SQL |
 |---|---|---|
 | `student@lms.test` | Xem bài tập 501 và hạn nộp của lớp L01 | Nộp, xem các lần nộp, xem điểm đã công bố |
-| `staff@lms.test` | Mở danh sách bài cần chấm của lớp phụ trách | Chấm điểm và công bố |
-| `admin@lms.test` | Mở form ghi danh và báo cáo | Thêm/sửa/xóa, tìm kiếm, lọc theo sĩ số, gọi hai hàm |
+| `staff@lms.test` | Xem lớp được phân công ngay sau đăng nhập | Quản lý thông báo, tài liệu, quiz, bài tập và chấm điểm trong lớp |
+| `admin@lms.test` | Mở **Quản trị → Danh mục và dữ liệu** | Quản lý tài khoản, danh mục, lớp, ghi danh và tra cứu lịch sử học tập |
 
 **ID mẫu**. Giảng viên `2`, sinh viên đã ghi danh `3`, sinh viên để thử ghi danh mới `4`, học kỳ `1`, lớp `101` và `102`, nhóm `1001`, bài tập `501`, ghi danh `701` và `702`. Thời gian hiển thị theo UTC.
 
@@ -68,7 +68,18 @@ Khi `db` hiện `healthy` và `web` hiện `Up`, mở **http://localhost:3000**.
 
 **Phiên bản.** Node.js ≥ 22; MySQL 8.4 (image `mysql:8.4` trong Compose); Docker Compose v2. Múi giờ DB và web là UTC.
 
-**Thứ tự nạp SQL** (Compose tự chạy khi volume còn trống): `00_database` → `01_schema` → `02_routines_enrollment` → `03_routines_reports` → `05_functions` → `06_workflows` → `070_sample` → `071_demo_accounts` (tạo cục bộ bởi `setup.mjs`) → `072_seed` → `080_triggers` → `09_permissions`. Trigger nạp sau dữ liệu mẫu, nên seed không bị trigger chặn; mọi dữ liệu thêm sau đó đều đi qua trigger.
+**Thứ tự nạp SQL** (Compose tự chạy khi volume còn trống): `00_database` → `01_schema` → `02_routines_enrollment` → `03_routines_reports` → `05_functions` → `06_workflows` → `070_sample` → `071_demo_accounts` (tạo cục bộ bởi `setup.mjs`) → `072_seed` → `080_triggers` → `09_permissions` → `10_student_courses` → `11_teaching` → `12_admin_console`. Trigger nạp sau dữ liệu mẫu. Mọi dữ liệu thêm sau đó đều đi qua trigger.
+
+Với DB đã dựng, nạp lại các procedure vào volume đang dùng rồi khởi động lại web. Các lệnh giữ dữ liệu hiện có. Đăng nhập lại sau khi web khởi động.
+
+```sh
+node scripts/db.mjs 10
+node scripts/db.mjs 11
+node scripts/db.mjs 12
+docker compose restart web
+```
+
+Trong danh mục tài khoản, chọn **Sửa → DISABLED** để ngừng quyền đăng nhập và giữ lịch sử. Admin mở **Lớp học phần → Mở lớp** để quản lý nội dung. Với bài tập hoặc quiz đã phát sinh lịch sử, các thao tác sửa vẫn phải thỏa ràng buộc dữ liệu đã ghi. Việc chấm và công bố điểm tiếp tục thuộc giảng viên phụ trách.
 
 **Từ máy sạch** (mật khẩu demo là `DEMO_PASSWORD` trong `.env` vừa sinh, mỗi máy một giá trị; `.env` và `local/` không đưa vào gói nộp):
 

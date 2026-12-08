@@ -1,16 +1,34 @@
-<%- include('partials/head') %>
-<section><h2>Sĩ số theo lớp</h2><form class="row" action="/reports">
+<%- include('partials/head', { page: 'reports' }) %>
+<%- include('partials/section-nav', { links: [['si-so', 'Sĩ số'], ['diem-trung-binh', 'Điểm trung bình'], ['nop-tre', 'Nộp trễ']] }) %>
+<div class="report-grid">
+<section class="panel" id="si-so" tabindex="-1">
+<div class="panel-head"><h2>Sĩ số theo lớp</h2><% if (mode === 'sections') { %><span class="panel-meta"><%= rows.length %> lớp</span><% } %></div>
+<div class="panel-body">
+<form class="row filter-bar" action="/reports">
 <input type="hidden" name="mode" value="sections">
 <label>Học kỳ<input name="semester" min="1" type="number" value="<%= q.semester || '' %>" placeholder="Tất cả"></label>
 <label>Lớp<input name="section" min="1" type="number" value="<%= q.section || '' %>" placeholder="Tất cả"></label>
 <label>Sĩ số tối thiểu<input name="minimum" min="0" type="number" value="<%= q.minimum || 0 %>" required></label>
 <button>Xem báo cáo</button></form>
-<% if (mode === 'sections') { %><%- include('partials/table', {rows,columns:[['SectionID','ID'],['SectionCode','Lớp'],['ActiveStudents','Đang học'],['Capacity','Sức chứa']], empty:'Không lớp nào đạt ngưỡng đã chọn.'}) %><% } %></section>
-<section><h2>Điểm trung bình đã công bố</h2><form class="row" action="/reports">
+<% if (mode === 'sections') { %><%- include('partials/table', {tableLabel:'Kết quả sĩ số theo lớp', rows,columns:[['SectionID','ID'],['SectionCode','Lớp'],['ActiveStudents','Đang học'],['Capacity','Sức chứa']], empty:'Không lớp nào đạt ngưỡng đã chọn.'}) %><% } %>
+</div>
+</section>
+<section class="panel" id="diem-trung-binh" tabindex="-1">
+<div class="panel-head"><h2>Điểm trung bình đã công bố</h2></div>
+<div class="panel-body">
+<form class="row" action="/reports">
 <input type="hidden" name="mode" value="score"><label>Mã ghi danh<input name="enrollment" min="1" type="number" value="<%= q.enrollment || '' %>" placeholder="701" required></label><button>Tính điểm</button>
-</form><% if (mode === 'score') { %><p class="result"><%= value == null ? 'Chưa có điểm đã công bố.' : value + '%' %></p><% } %></section>
-<section><h2>Tỷ lệ nộp trễ</h2><form class="row" action="/reports">
+</form><% if (mode === 'score') { %><p class="result"><%= value == null ? 'Chưa có điểm đã công bố.' : value + '%' %></p><% } %>
+</div>
+</section>
+<section class="panel" id="nop-tre" tabindex="-1">
+<div class="panel-head"><h2>Tỷ lệ nộp trễ</h2></div>
+<div class="panel-body">
+<form class="row" action="/reports">
 <input type="hidden" name="mode" value="late"><label>Mã sinh viên<input name="student" min="1" type="number" value="<%= q.student || '' %>" placeholder="3" required></label>
 <label>Mã lớp<input name="section" min="1" type="number" value="<%= q.section || '' %>" placeholder="101" required></label><button>Tính tỷ lệ</button>
-</form><% if (mode === 'late') { %><p class="result"><%= value == null ? 'Chưa có bài nộp.' : value + '%' %></p><% } %></section>
+</form><% if (mode === 'late') { %><p class="result"><%= value == null ? 'Chưa có bài nộp.' : value + '%' %></p><% } %>
+</div>
+</section>
+</div>
 <%- include('partials/foot') %>

@@ -1,3 +1,6 @@
 <%- include('partials/head') %>
-<section><p role="alert"><%= message %></p><a href="/">Về trang chính</a> · <a href="/login">Mở đăng nhập</a></section>
+<section class="error-panel">
+  <p role="alert"><%= message %></p>
+  <div class="error-actions"><a class="button" href="/">Về trang chính</a><a href="/login">Mở đăng nhập</a></div>
+</section>
 <%- include('partials/foot') %>

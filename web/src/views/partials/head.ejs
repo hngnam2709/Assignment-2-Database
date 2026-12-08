@@ -1,17 +1,68 @@
+<%
+  const signedIn = typeof actor !== 'undefined' && actor;
+  const currentPage = typeof page === 'undefined' ? '' : page;
+  const studentView = signedIn && actor.RoleName === 'STUDENT';
+  const homeHref = studentView ? '/courses' : '/';
+  const homePage = studentView ? 'courses' : 'home';
+  const homeLabel = studentView ? 'Môn học' : 'Bảng điều khiển';
+  const showBreadcrumb = signedIn && (currentPage !== homePage || typeof courseDetail !== 'undefined' && courseDetail);
+  const roleLabels = { STUDENT: 'Sinh viên', STAFF: 'Giảng viên', ADMIN: 'Quản trị viên' };
+  const navigation = [[homePage, homeHref, homeLabel]];
+  if (signedIn) {
+    const role = actor.RoleName;
+    if (role === 'STAFF') navigation.push(['teaching', '/teaching', 'Lớp giảng dạy']);
+    if (role !== 'STAFF') navigation.push(['enrollments', '/enrollments', 'Ghi danh']);
+    if (role === 'STUDENT') navigation.push(['assignments', '/assignments', 'Bài tập']);
+    if (role !== 'ADMIN') navigation.push(['grades', '/grades', role === 'STAFF' ? 'Chấm bài' : 'Điểm']);
+    if (role === 'ADMIN') {
+      navigation.push(['reports', '/reports', 'Báo cáo'], ['admin', '/admin', 'Quản trị']);
+    }
+  }
+%>
 <!doctype html>
-<html lang="vi"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><%= title %> · LMS BTL2</title>
-<link rel="stylesheet" href="/style.css"><script defer src="/ui.js"></script>
-</head><body>
-<header><div class="bar"><a class="brand" href="/">LMS <small>BTL2</small></a>
-<% if (typeof actor !== 'undefined' && actor) { %>
-<nav aria-label="Điều hướng chính">
-  <% if (actor.RoleName !== 'STAFF') { %><a href="/enrollments">Ghi danh</a><% } %>
-  <% if (actor.RoleName === 'STUDENT') { %><a href="/assignments">Bài tập</a><% } %>
-  <% if (actor.RoleName !== 'ADMIN') { %><a href="/grades"><%= actor.RoleName === 'STAFF' ? 'Chấm bài' : 'Điểm' %></a><% } %>
-  <% if (actor.RoleName === 'ADMIN') { %><a href="/reports">Báo cáo</a><a href="/admin">Quản trị</a><% } %>
-</nav>
-<form method="post" action="/logout"><%- include('token') %><button class="plain" type="submit">Đăng xuất</button></form>
-<% } %></div></header>
-<main><h1><%= title %></h1>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title><%= title %> · LMS BTL2</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/effects.css">
+  <script defer src="/ui.js"></script>
+</head>
+<body class="<%= signedIn ? 'workspace' : 'guest' %>">
+<header class="<%= signedIn ? 'topbar' : 'guest-bar' %>">
+ <div class="topbar-inner">
+  <%- include('brand', { homeHref }) %>
+  <% if (signedIn) { %>
+  <nav class="nav" aria-label="Điều hướng chính">
+    <% for (const [key, href, label] of navigation) { %>
+    <a href="<%= href %>"<%- currentPage === key ? ' aria-current="page"' : '' %>>
+      <span class="nav-icon icon-<%= key %>" aria-hidden="true"></span><%= label %>
+    </a>
+    <% } %>
+  </nav>
+  <details class="account-menu">
+    <summary class="account">
+      <span class="avatar" aria-hidden="true"><%= Array.from(actor.FullName.trim())[0]?.toLocaleUpperCase('vi') ?? '' %></span>
+      <span class="account-text"><strong><%= actor.FullName %></strong><small><%= roleLabels[actor.RoleName] %></small></span>
+    </summary>
+    <form class="logout" method="post" action="/logout">
+      <%- include('token') %>
+      <button class="plain" type="submit">Đăng xuất</button>
+    </form>
+  </details>
+  <% } %>
+ </div>
+</header>
+<main class="<%= currentPage === 'login' ? 'auth-main' : 'main' %>">
+<% if (currentPage !== 'login') { %>
+<div class="page-heading">
+  <% if (showBreadcrumb) { %>
+  <nav class="breadcrumb" aria-label="Đường dẫn">
+    <a href="<%= homeHref %>"><%= homeLabel %></a><span aria-hidden="true">›</span>
+    <span aria-current="page"><%= title %></span>
+  </nav>
+  <% } %>
+  <h1><%= title %></h1>
+</div>
+<% } %>

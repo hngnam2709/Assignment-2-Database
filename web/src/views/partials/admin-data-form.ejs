@@ -1,0 +1,23 @@
+<form method="post" action="/admin/data/<%= key %>" class="form-grid">
+  <%- include('token') %>
+  <% if (record) { %><input type="hidden" name="id" value="<%= record[table.key] %>"><% } %>
+  <% for (const field of fields) {
+    const value = record?.[field.column] ?? '';
+  %>
+  <label><%= field.label %>
+    <% if (field.type === 'select') { %>
+    <select name="<%= field.name %>">
+      <% for (const choice of field.choices) { %><option<%- choice === value ? ' selected' : '' %>><%= choice %></option><% } %>
+    </select>
+    <% } else { %>
+    <input name="<%= field.name %>" type="<%= field.type %>" value="<%= value %>"
+      <% if (field.type === 'number') { %> min="1"<% if (field.max) { %> max="<%= field.max %>"<% } %><% } %>
+      <% if (field.max && ['text', 'email', 'password'].includes(field.type)) { %> maxlength="<%= field.max %>"<% } %>
+      <% if (field.type === 'time') { %> step="1"<% } %>
+      <% if (field.type === 'password') { %> minlength="8" autocomplete="new-password"<% } %>
+      <%- field.optional ? '' : ' required' %>>
+    <% } %>
+  </label>
+  <% } %>
+  <button name="intent" value="<%= record ? 'update' : 'create' %>"><%= record ? 'Lưu chỉnh sửa' : 'Tạo bản ghi' %></button>
+</form>

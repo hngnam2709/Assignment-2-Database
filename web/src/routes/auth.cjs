@@ -28,7 +28,9 @@ function sessionState(db) {
 }
 function authRoutes(db) {
   const router = Router();
-  router.get('/login', (req, res) => req.actor ? res.redirect('/') : res.render('login', { title: 'Đăng nhập' }));
+  router.get('/login', (req, res) => req.actor
+    ? res.redirect(req.actor.RoleName === 'STUDENT' ? '/courses' : '/')
+    : res.render('login', { title: 'Đăng nhập' }));
   router.post('/login', async (req, res) => {
     const email = text(req.body.email, 'Email', 254);
     const row = email ? await db.login(email) : null;
@@ -40,7 +42,7 @@ function authRoutes(db) {
     await new Promise((resolve, reject) => req.session.regenerate(err => err ? reject(err) : resolve()));
     await db.touchLogin(row.UserID);
     req.session.userID = row.UserID;
-    res.redirect(303, '/');
+    res.redirect(303, row.RoleName === 'STUDENT' ? '/courses' : '/');
   });
   router.post('/logout', (req, res, next) => req.session.destroy(err => err ? next(err) : res.clearCookie('lms.sid').redirect(303, '/login')));
   // T05/TV01 · RB01: mỗi yêu cầu (sessionState) nạp lại actor từ v_Login và hủy phiên nếu không còn ACTIVE, nên phiên cũ của

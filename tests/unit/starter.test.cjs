@@ -38,7 +38,8 @@ test('Lỗi TODO khác lỗi thực thi nghiệp vụ', () => {
 test('Mọi CALL/SELECT hàm trong adapter web có đúng tên và số tham số SQL', () => {
   const root = path.resolve(__dirname, '../..');
   const adapter = readFileSync(path.join(root, 'web/src/db.cjs'), 'utf8');
-  const sql = ['02_routines_enrollment','03_routines_reports','05_functions','06_workflows']
+  const sql = ['02_routines_enrollment','03_routines_reports','05_functions','06_workflows',
+    '10_student_courses','11_teaching','12_admin_console']
     .map(f => readFileSync(path.join(root, 'db', f + '.sql'),'utf8')).join('\n');
   const signatures = new Map([...sql.matchAll(/CREATE (?:PROCEDURE|FUNCTION)\s+(\w+)\s*\(((?:[^()]|\([^()]*\))*)\)/gi)]
     .map(m => [m[1], (m[2].match(/\bp_\w+/gi) || []).length]));

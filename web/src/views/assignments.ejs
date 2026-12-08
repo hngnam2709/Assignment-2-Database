@@ -1,14 +1,37 @@
-<%- include('partials/head') %>
-<section><h2>Bài tập trong lớp đang học</h2>
-<%- include('partials/table',{rows:assignments, columns:[['AssignmentID','Mã bài'],['Title','Bài tập'],['SectionCode','Lớp'],['DueDate','Hạn (UTC)'],['SubmissionCount','Tổng lượt của bài']], empty:'Chưa có bài tập.'}) %>
+<%- include('partials/head', { page: 'assignments' }) %>
+<%
+  const links = [['danh-sach', 'Bài tập']];
+  if (assignments.length) links.push(['nop-bai', 'Nộp bài']);
+  links.push(['lich-su', 'Lịch sử']);
+%>
+<%- include('partials/section-nav', { links }) %>
+<div class="work-grid<%= assignments.length ? ' has-form' : '' %>">
+<section class="panel" id="danh-sach" tabindex="-1">
+<div class="panel-head"><h2>Bài tập trong lớp đang học</h2></div>
+<div class="panel-body">
+<%- include('partials/table',{tableLabel:'Bài tập trong lớp đang học', rows:assignments, columns:[['AssignmentID','Mã bài'],['Title','Bài tập'],['SectionCode','Lớp'],['DueDate','Hạn (UTC)'],['SubmissionCount','Tổng lượt của bài']], empty:'Chưa có bài tập.'}) %>
+</div>
 </section>
-<% if (assignments.length) { %><section><h2>Nộp bài bằng liên kết tệp</h2>
-<form class="row" method="post" action="/submissions"><%- include('partials/token') %>
-<label>Bài tập<select name="assignment"><% for (const a of assignments) { %><option value="<%= a.AssignmentID %>"><%= a.Title %></option><% } %></select></label>
-<label>Tên file<input name="fileName" maxlength="200" required placeholder="bai-lam.sql"></label>
-<label>Liên kết HTTPS<input type="url" name="fileURL" maxlength="500" required></label>
-<label>Dung lượng (byte)<input name="fileSize" type="number" min="0" required></label>
-<button>Nộp bài</button></form></section><% } %>
-<section><h2>Lịch sử của tôi</h2>
-<%- include('partials/table',{rows:history, columns:[['SubmissionID','Mã bài nộp'],['AssignmentID','Mã đề'],['AttemptNo','Lần nộp'],['SubmittedAt','Thời điểm (UTC)'],['SubmissionStatus','Trạng thái'],['IsLate','Trễ (1 = có)']], empty:'Bạn chưa nộp bài.'}) %>
-</section><%- include('partials/foot') %>
+<% if (assignments.length) { %>
+<section class="panel side-panel" id="nop-bai" tabindex="-1">
+  <div class="panel-head"><h2>Nộp bài bằng liên kết tệp</h2></div>
+  <div class="panel-body">
+    <form class="stack" method="post" action="/submissions">
+      <%- include('partials/token') %>
+      <label>Bài tập<select name="assignment"><% for (const a of assignments) { %><option value="<%= a.AssignmentID %>"<%- Number(a.AssignmentID) === assignment ? ' selected' : '' %>><%= a.Title %></option><% } %></select></label>
+      <label>Tên file<input name="fileName" maxlength="200" required placeholder="bai-lam.sql"></label>
+      <label>Liên kết HTTPS<input type="url" name="fileURL" maxlength="500" required></label>
+      <label>Dung lượng (byte)<input name="fileSize" type="number" min="0" required></label>
+      <button type="submit">Nộp bài</button>
+    </form>
+  </div>
+</section>
+<% } %>
+<section class="panel" id="lich-su" tabindex="-1">
+<div class="panel-head"><h2>Lịch sử của tôi</h2></div>
+<div class="panel-body">
+<%- include('partials/table',{tableLabel:'Lịch sử bài nộp', rows:history, columns:[['SubmissionID','Mã bài nộp'],['AssignmentID','Mã đề'],['AttemptNo','Lần nộp'],['SubmittedAt','Thời điểm (UTC)'],['SubmissionStatus','Trạng thái'],['IsLate','Trễ (1 = có)']], empty:'Bạn chưa nộp bài.'}) %>
+</div>
+</section>
+</div>
+<%- include('partials/foot') %>

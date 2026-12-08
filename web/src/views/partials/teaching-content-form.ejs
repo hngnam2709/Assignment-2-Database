@@ -1,0 +1,20 @@
+<% const announcement = tab === 'announcements'; %>
+<form method="post" action="<%= action %>" class="stack">
+  <%- include('token') %>
+  <% if (item) { %><input type="hidden" name="item" value="<%= announcement ? item.AnnouncementID : item.ResourceID %>"><% } %>
+  <label>Tiêu đề<input name="title" maxlength="180" value="<%= item?.Title ?? '' %>" required></label>
+  <% if (!announcement) { %>
+  <label>Loại tài liệu
+    <select name="type"><% for (const [value, label] of Object.entries(types)) { %>
+      <option value="<%= value %>"<%- item?.ResourceType === value ? ' selected' : '' %>><%= label %></option>
+    <% } %></select>
+  </label>
+  <label>Liên kết<input name="url" type="url" maxlength="500" value="<%= item?.ResourceURL ?? '' %>" required></label>
+  <div class="row">
+    <label>Ngày mở (UTC)<input type="date" name="start" value="<%= item?.StartDate ?? new Date().toISOString().slice(0, 10) %>" required></label>
+    <label>Thứ tự<input type="number" name="order" min="0" value="<%= item?.DisplayOrder ?? 1 %>" required></label>
+  </div>
+  <% } %>
+  <label><%= announcement ? 'Nội dung' : 'Mô tả' %><textarea name="content" rows="3" maxlength="5000"<%- announcement ? ' required' : '' %>><%= (announcement ? item?.Content : item?.Description) ?? '' %></textarea></label>
+  <button name="intent" value="save"><%= item ? 'Lưu chỉnh sửa' : announcement ? 'Đăng thông báo' : 'Thêm tài liệu' %></button>
+</form>

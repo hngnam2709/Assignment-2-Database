@@ -15,6 +15,12 @@ Dùng MySQL 8.4 với Node, Express, mysql2 và EJS. Giữ đúng thứ tự tha
 | `sp_GradeSubmission` | actor, submission, score, publish | Giảng viên chính, điểm hợp lệ. Ghi Submission và Grade cùng giao dịch, trả GradeID, Score, IsPublished |
 | `sp_StartQuizAttempt`, `sp_FinishQuizAttempt` | actor, quiz / actor, attempt | Tạo lượt bằng giờ UTC máy chủ, trả AttemptID và AttemptNo. Kết thúc lượt của chính actor, trả AttemptID và FinishedAt. |
 | `sp_CreateFeedback`, `sp_UpdateFeedback` | actor, submission, parent hoặc NULL, content / actor, feedback, parent hoặc NULL, content | Kiểm quyền, quan hệ cha cùng bài và vòng tổ tiên. Trả FeedbackID. |
+| `sp_StudentCourseGroups` | actor, group hoặc NULL | Trả mã, tên môn, khoa, học kỳ và các lớp mà sinh viên có ghi danh `ACTIVE` hoặc `COMPLETED` trong nhóm. |
+| `sp_StudentCourseContent` | actor, group, tab | Lấy thông báo, tài liệu, quiz hoặc bài tập theo ghi danh `ACTIVE / COMPLETED` của chính sinh viên. Thông báo phải đến giờ đăng. Tài liệu phải đến giờ đăng và ngày mở. |
+| `sp_StaffSections`, `sp_StaffSectionContent` | actor, section hoặc NULL / actor, section, tab | Giảng viên đọc lớp được phân công. Admin mở dữ liệu của một lớp cụ thể. |
+| `sp_StaffSaveAnnouncement`, `sp_StaffSaveResource` | actor, section, id hoặc NULL, nội dung, cờ xóa | Thêm, sửa hoặc xóa nội dung theo lớp. Sửa tài liệu dùng chung sẽ tạo bản riêng cho lớp đang chỉnh. |
+| `sp_SaveClassAssessment`, `sp_SaveAssignmentAttachment` | actor, section, assessment, cấu hình và cờ xóa / actor, section, assignment, URL cũ hoặc NULL, URL mới hoặc NULL | Ghi bài tập/quiz và URL đính kèm trong lớp. Chặn xóa hoạt động có bài nộp, lượt quiz hoặc điểm. |
+| `sp_AdminBrowseData`, `sp_AdminChangeData` | actor, danh mục, từ khóa, limit, offset / actor, danh mục, thao tác, id hoặc NULL, metadata JSON | Tra cứu phân trang và cập nhật các danh mục được cấp quyền. Bảng tài khoản trả tên, email, vai trò, trạng thái và ID. |
 
 Report chỉ SELECT. Web truyền biến qua placeholder. Mọi INSERT/UPDATE/DELETE của màn hình ghi danh phải đi qua ba procedure. Mã actor lấy từ session phía server. Đầu vào cho procedure và các SELECT chức năng vẫn cần validate trong DB.
 

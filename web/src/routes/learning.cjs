@@ -6,8 +6,9 @@ function learningRoutes(db) {
   const router = Router();
   router.get('/assignments', allow('STUDENT'), async (req, res) => {
     const id = req.actor.UserID;
+    const assignment = integer(req.query.assignment, 'Mã bài tập', { optional: true });
     const [assignments, history] = await Promise.all([db.assignments(id), db.history(id)]);
-    res.render('assignments', { title: 'Bài tập và bài nộp', assignments, history });
+    res.render('assignments', { title: 'Bài tập và bài nộp', assignments, history, assignment });
   });
   router.post('/submissions', allow('STUDENT'), async (req, res) => {
     // Gửi liên kết HTTPS và metadata qua hợp đồng T10.

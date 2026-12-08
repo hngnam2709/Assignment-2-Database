@@ -23,6 +23,9 @@ services:
       - ./local/08_demo_accounts.sql:/docker-entrypoint-initdb.d/071_demo_accounts.sql:ro
       - ./db/07_seed.sql:/docker-entrypoint-initdb.d/072_seed.sql:ro
       - ./db/09_permissions.sql:/docker-entrypoint-initdb.d/09_permissions.sql:ro
+      - ./db/10_student_courses.sql:/docker-entrypoint-initdb.d/10_student_courses.sql:ro
+      - ./db/11_teaching.sql:/docker-entrypoint-initdb.d/11_teaching.sql:ro
+      - ./db/12_admin_console.sql:/docker-entrypoint-initdb.d/12_admin_console.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=TCP -h127.0.0.1 -ulms_app -N -D lms -e 'SELECT COUNT(*) FROM v_Login' >/dev/null"]
       start_period: 35s

@@ -1,0 +1,80 @@
+<%- include('partials/head', { page: 'admin' }) %>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<section class="panel">
+  <div class="panel-head"><h2>Danh mục hệ thống</h2><a href="/admin">Trang quản trị</a></div>
+  <div class="panel-body">
+    <form method="get" class="row filter-bar" action="/admin/data">
+      <label>Nhóm dữ liệu
+        <select name="table"><% for (const [value, group] of Object.entries(tables)) { %>
+          <option value="<%= value %>"<%- value === key ? ' selected' : '' %>><%= group.label %></option>
+        <% } %></select>
+      </label>
+      <label>Tìm theo mã hoặc nội dung<input type="search" name="q" maxlength="120" value="<%= query %>"></label>
+      <button>Tìm kiếm</button>
+      <% if (table.createLink) { %><a class="button" href="<%= table.createLink[0] %>"><%= table.createLink[1] %></a><% } %>
+    </form>
+  </div>
+</section>
+
+<% const editFields = table.update ?? table.fields; const createFields = table.create ?? table.fields; %>
+<% if (record && editFields) { %>
+<section class="panel" id="chinh-sua">
+  <div class="panel-head"><h2>Chỉnh sửa #<%= record[table.key] %></h2><a href="<%= link(index) %>">Đóng chỉnh sửa</a></div>
+  <div class="panel-body">
+    <%- include('partials/admin-data-form', { fields: editFields }) %>
+    <% if (key === 'sections') { %>
+    <form class="row record-delete" method="post" action="/admin/data/sections/instructor">
+      <%- include('partials/token') %><input type="hidden" name="id" value="<%= record.SectionID %>">
+      <label>Mã giảng viên chính<input name="instructor" type="number" min="1" value="<%= record.PrimaryInstructorID ?? '' %>"></label>
+      <button>Lưu phân công</button>
+    </form>
+    <% } %>
+    <% if (table.remove) { %>
+    <form class="record-delete" method="post" action="/admin/data/<%= key %>" data-confirm="Xóa bản ghi này?">
+      <%- include('partials/token') %><input type="hidden" name="id" value="<%= record[table.key] %>">
+      <button class="danger" name="intent" value="delete">Xóa bản ghi</button>
+    </form>
+    <% } %>
+  </div>
+</section>
+<% } %>
+
+<section class="panel">
+  <div class="panel-head"><h2>Danh sách <%= table.label.toLowerCase() %></h2><span class="panel-meta">Trang <%= index %></span></div>
+  <div class="panel-body">
+    <% if (!rows.length) { %><p class="empty">Chưa có bản ghi phù hợp.</p>
+    <% } else { const columns = Object.keys(rows[0]); %>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="<%= table.label %>">
+      <table>
+        <thead><tr><% for (const column of columns) { %><th scope="col"><%= column %></th><% } %>
+          <% if (editFields || table.classLink) { %><th scope="col">Thao tác</th><% } %>
+        </tr></thead>
+        <tbody><% for (const row of rows) { %>
+        <tr>
+          <% for (const column of columns) { %><td class="admin-data-cell"><%= row[column] ?? '—' %></td><% } %>
+          <% if (editFields || table.classLink) { %>
+          <td><div class="actions">
+            <% if (editFields) { %><a href="<%= link(index, row[table.key]) %>#chinh-sua">Sửa</a><% } %>
+            <% if (table.classLink && row[table.classLink]) { %><a href="/teaching/<%= row[table.classLink] %>?tab=<%= table.tab ?? 'announcements' %>">Mở lớp</a><% } %>
+          </div></td>
+          <% } %>
+        </tr>
+        <% } %></tbody>
+      </table>
+    </div>
+    <% } %>
+    <% if (index > 1 || next) { %>
+    <nav class="section-nav data-pagination" aria-label="Phân trang">
+      <% if (index > 1) { %><a href="<%= link(index - 1) %>">Trang trước</a><% } %>
+      <% if (next) { %><a href="<%= link(index + 1) %>">Trang sau</a><% } %>
+    </nav>
+    <% } %>
+  </div>
+</section>
+<% if (createFields) { %>
+<section class="panel">
+  <div class="panel-head"><h2>Tạo bản ghi</h2></div>
+  <div class="panel-body"><%- include('partials/admin-data-form', { fields: createFields, record: null }) %></div>
+</section>
+<% } %>
+<%- include('partials/foot') %>

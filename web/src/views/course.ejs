@@ -1,0 +1,56 @@
+<%- include('partials/head', { page: 'courses', courseDetail: true }) %>
+<div class="course-context">
+  <span class="course-cover" style="--course-preview: course-<%= course.GroupID %>" aria-hidden="true"><%= course.CourseCode %></span>
+  <div>
+    <strong><%= course.CourseCode %> · Nhóm <%= course.GroupCode %></strong>
+    <span><%= course.FacultyName %> · Học kỳ <%= course.TermNo %> · <%= course.AcademicYear %></span>
+    <span>Lớp <%= course.SectionCodes %></span>
+  </div>
+</div>
+<nav class="course-tabs" aria-label="Nội dung môn học">
+  <% for (const [key, [label]] of tabs) { %>
+  <a href="/courses/<%= course.GroupID %>?tab=<%= key %>"<%- key === tab ? ' aria-current="page"' : '' %>><%= label %></a>
+  <% } %>
+</nav>
+<section class="panel course-detail-panel" aria-labelledby="course-content">
+  <div class="panel-head"><h2 id="course-content"><%= tabs.get(tab)[0] %></h2></div>
+  <div class="panel-body">
+  <% if (!rows.length) { %>
+    <p class="empty"><%= tabs.get(tab)[1] %></p>
+  <% } else { %>
+    <ul class="course-content-list">
+      <% const resourceTypes = { DOCUMENT: 'Tài liệu', SLIDES: 'Slide', VIDEO: 'Video', LINK: 'Liên kết' }; %>
+      <% for (const row of rows) { %>
+      <li class="course-content-item">
+        <p class="course-meta">Lớp <%= row.SectionCode %><% if (tab === 'announcements') { %> · <%= row.FullName %> · <%= row.PostedAt %> UTC<% } %></p>
+        <h3><%= row.Title %></h3>
+        <% if (row.Content || row.Description) { %><p class="course-copy"><%= row.Content || row.Description %></p><% } %>
+        <% if (tab === 'resources') { %>
+          <% if (row.link) { %><a href="<%= row.link %>">Mở <%= resourceTypes[row.ResourceType] ?? 'tài liệu' %></a>
+          <% } else { %><p class="course-meta">Liên kết tài liệu chưa khả dụng.</p><% } %>
+        <% } else if (tab === 'quiz') { %>
+          <dl class="course-facts">
+            <div><dt>Mở lúc (UTC)</dt><dd><%= row.OpenTime %></dd></div>
+            <div><dt>Đóng lúc (UTC)</dt><dd><%= row.CloseTime %></dd></div>
+            <div><dt>Thời lượng</dt><dd><%= row.DurationMinutes %> phút</dd></div>
+            <div><dt>Lượt đã dùng</dt><dd><%= row.AttemptCount %><% if (row.MaxAttempts != null) { %> / <%= row.MaxAttempts %><% } %></dd></div>
+          </dl>
+        <% } else if (tab === 'assignments') { %>
+          <dl class="course-facts">
+            <div><dt>Mở lúc (UTC)</dt><dd><%= row.OpenDate %></dd></div>
+            <div><dt>Hạn nộp (UTC)</dt><dd><%= row.DueDate %></dd></div>
+            <div><dt>Điểm tối đa</dt><dd><%= row.MaxScore %></dd></div>
+            <div><dt>Nộp trễ</dt><dd><%= row.AllowLateSubmission ? 'Cho phép' : 'Không cho phép' %></dd></div>
+          </dl>
+          <% for (const [index, url] of row.attachments.entries()) { %>
+            <a class="file-link" href="<%= url %>">Tệp đính kèm <%= index + 1 %></a>
+          <% } %>
+          <% if (row.CanSubmit) { %><a class="button" href="/assignments?assignment=<%= row.AssessmentID %>#nop-bai">Nộp bài</a><% } %>
+        <% } %>
+      </li>
+      <% } %>
+    </ul>
+  <% } %>
+  </div>
+</section>
+<%- include('partials/foot') %>

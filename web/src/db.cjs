@@ -17,7 +17,7 @@ function createDatabase(env) {
   return {
     close: () => pool.end(),
     health: () => rows('SELECT 1 AS ok'),
-    login: async email => (await rows('SELECT UserID, PasswordHash, AccountStatus FROM v_Login WHERE Email = ?', [email]))[0],
+    login: async email => (await rows('SELECT UserID, PasswordHash, AccountStatus, RoleName FROM v_Login WHERE Email = ?', [email]))[0],
     actor: async id => (await rows('SELECT UserID, FullName, RoleName, AccountStatus FROM v_Login WHERE UserID = ?', [id]))[0],
     touchLogin: id => call('CALL sp_TouchLogin(?)', [id]),
     insertEnrollment: (actor, student, group) => call('CALL sp_Enrollment_Insert(?, ?, ?)', [actor, student, group]),
@@ -29,12 +29,31 @@ function createDatabase(env) {
     lateSubmissionRate: async (student, section) => (await rows('SELECT fn_LateSubmissionRate(?, ?) AS value', [student, section]))[0].value,
     assignments: actor => call('CALL sp_MyAssignments(?)', [actor]),
     history: actor => call('CALL sp_MySubmissions(?)', [actor]),
+    courseGroups: (actor, group = null) => call('CALL sp_StudentCourseGroups(?, ?)', [actor, group]),
+    courseContent: (actor, group, tab) => call('CALL sp_StudentCourseContent(?, ?, ?)', [actor, group, tab]),
+    teachingSections: (actor, section = null) => call('CALL sp_StaffSections(?, ?)', [actor, section]),
+    teachingContent: (actor, section, tab) => call('CALL sp_StaffSectionContent(?, ?, ?)', [actor, section, tab]),
+    saveAnnouncement: (actor, section, id, title, content, remove) =>
+      call('CALL sp_StaffSaveAnnouncement(?, ?, ?, ?, ?, ?)', [actor, section, id, title, content, remove]),
+    saveResource: (actor, section, id, title, description, type, url, start, order, remove) =>
+      call('CALL sp_StaffSaveResource(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [actor, section, id, title, description, type, url, start, order, remove]),
+    saveAssessment: (actor, section, id, kind, title, description, maxScore, attempts, open, close, duration, late, remove) =>
+      call('CALL sp_SaveClassAssessment(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [actor, section, id, kind, title, description, maxScore, attempts, open, close, duration, late, remove]),
+    saveAttachment: (actor, section, id, oldUrl, url) =>
+      call('CALL sp_SaveAssignmentAttachment(?, ?, ?, ?, ?)', [actor, section, id, oldUrl, url]),
     staffInbox: actor => call('CALL sp_StaffInbox(?)', [actor]),
     published: actor => call('CALL sp_MyPublishedGrades(?)', [actor]),
     submit: (actor, assignment, files) => call('CALL sp_SubmitAssignment(?, ?, ?)', [actor, assignment, JSON.stringify(files)]),
     grade: (actor, submission, score, publish) => call('CALL sp_GradeSubmission(?, ?, ?, ?)', [actor, submission, score, publish]),
     createUser: (actor, type, email, hash, name, avatar, faculty, code) => call('CALL sp_Admin_CreateUser(?, ?, ?, ?, ?, ?, ?, ?)', [actor, type, email, hash, name, avatar, faculty, code]),
     setAccountStatus: (actor, user, status) => call('CALL sp_Admin_SetAccountStatus(?, ?, ?)', [actor, user, status]),
+    browseData: (actor, table, query, limit, offset) =>
+      call('CALL sp_AdminBrowseData(?, ?, ?, ?, ?)', [actor, table, query, limit, offset]),
+    changeData: (actor, table, action, id, fields) =>
+      call('CALL sp_AdminChangeData(?, ?, ?, ?, ?)', [actor, table, action, id, JSON.stringify(fields)]),
+    reassignInstructor: (actor, section, instructor) =>
+      call('CALL sp_Admin_ReassignInstructor(?, ?, ?)', [actor, section, instructor]),
     createCourse: (actor, code, name, credits, faculty, theory, practice) => call('CALL sp_Admin_CreateCourse(?, ?, ?, ?, ?, ?, ?)', [actor, code, name, credits, faculty, theory, practice])
   };
 }

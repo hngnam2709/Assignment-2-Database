@@ -2,6 +2,8 @@
 
 `npm test` chạy kiểm tra nhanh trên code của khung. `npm run test:web` cần web và MySQL đang chạy. Các check HTTP mẫu kiểm tra login, quyền theo vai trò và bài tập đã seed.
 
+Để thử giao diện với dữ liệu lớn hơn, dùng [dataset 1.000 tài khoản](../docs/dataset-1000.md) trên một project Compose riêng.
+
 **44 case của nhóm** nằm trong [cases.json](cases.json). Mỗi mã có dữ liệu đầu vào, kết quả mong đợi, task và người phụ trách. Các hàm để điền nằm trong `sql/TV01.mjs` đến `sql/TV05.mjs`. Tìm TestID để mở đúng hàm.
 
 - `node tests/sql/run.mjs TC01` xác nhận bảng và các loại constraint nền.
