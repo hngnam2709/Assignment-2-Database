@@ -1,6 +1,6 @@
 import { assert, mysql, queryRows, expectSqlError } from './harness.mjs';
-import { withFixture, value, addGrade, addSubmission } from './tv05-fixture.mjs';
-import { runTV05Flow } from '../api/tv05-flow.mjs';
+import { withFixture, value, addGrade, addSubmission } from './learning-fixture.mjs';
+import { runLearningFlow } from '../api/learning-flow.mjs';
 
 export default {
   // TC20 · Tính trung bình điểm đã công bố
@@ -106,7 +106,7 @@ export default {
       rejects(`UPDATE Assessment SET SectionID=${f.otherSection} WHERE AssessmentID=${f.assignment};`, 'E_INVALID_TRANSITION');
       rejects(`UPDATE Enrollment SET StudentID=${f.teacher} WHERE EnrollmentID=${f.enrollment};`, 'E_INVALID_TRANSITION');
       // Cố ý lỗi ở bước ghi Grade SAU khi Submission đã UPDATE: phải rollback cả hai bảng.
-      const trigger = 'tr_TV05_Test_' + f.tag;
+      const trigger = 'tr_Test_Grade_' + f.tag;
       try {
         mysql(`CREATE TRIGGER ${trigger} BEFORE UPDATE ON Grade FOR EACH ROW
           SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_INPUT';`);
@@ -125,5 +125,5 @@ export default {
   },
 
   // TC40 · Luồng E2E từ dữ liệu sạch
-  TC40: runTV05Flow
+  TC40: runLearningFlow
 };

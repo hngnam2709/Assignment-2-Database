@@ -35,14 +35,7 @@ jobs:
         run: npm run test:web
       - name: Test SQL
         if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT_NAME" = release ]; then
-            npm run test:db
-          else
-            npm run test:db -- --ci
-          fi
+        run: npm run test:db
       - name: Show Compose logs
         if: failure()
         run: docker compose logs --no-color --tail=100

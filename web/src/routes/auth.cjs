@@ -45,7 +45,7 @@ function authRoutes(db) {
     res.redirect(303, row.RoleName === 'STUDENT' ? '/courses' : '/');
   });
   router.post('/logout', (req, res, next) => req.session.destroy(err => err ? next(err) : res.clearCookie('lms.sid').redirect(303, '/login')));
-  // T05/TV01 · RB01: mỗi yêu cầu (sessionState) nạp lại actor từ v_Login và hủy phiên nếu không còn ACTIVE, nên phiên cũ của
+  // RB01: mỗi yêu cầu (sessionState) nạp lại actor từ v_Login và hủy phiên nếu không còn ACTIVE, nên phiên cũ của
   // tài khoản vừa bị khóa bị đẩy về /login trước khi tới bất kỳ route ghi nào. Actor luôn lấy từ req.actor, không từ form.
   // RB07/RB08: quyền Admin được kiểm lại trong DB bởi sp_Admin_* (routes/admin.cjs), nên ẩn nút ở giao diện không phải biện pháp bảo vệ duy nhất.
   return router;

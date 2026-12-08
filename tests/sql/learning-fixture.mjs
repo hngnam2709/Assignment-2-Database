@@ -6,7 +6,7 @@ const { makeDemoHash } = createRequire(import.meta.url)('../../web/src/password.
 // Mỗi ca sở hữu toàn bộ cây dữ liệu của nó, không sửa ID mẫu hoặc dữ liệu TV khác.
 // Dùng DML để dựng fixture; các thao tác cần nghiệm thu vẫn gọi procedure/HTTP thật.
 export function createFixture({ enroll = true } = {}) {
-  const tag = 'TV05' + randomBytes(4).toString('hex');
+  const tag = 'LMS' + randomBytes(4).toString('hex');
   const password = randomBytes(16).toString('hex');
   const hash = makeDemoHash(password);
   const users = [
@@ -45,7 +45,7 @@ export function createFixture({ enroll = true } = {}) {
     INSERT INTO Enrollment(StudentID,SectionID,GroupID) VALUES(@peer,@section,@groupId),(@peer,@otherSection,@groupId);
     ${[['assignment', '@section', 10], ['second', '@section', 20], ['hidden', '@section', 10], ['otherAssignment', '@otherSection', 10]].map(([name, section, max]) => `
       INSERT INTO Assessment(SectionID,StaffID,Title,Description,CreatedAt,MaxScore,MaxAttempts)
-        VALUES(${section},@teacher,'${tag}-${name}','TV05 fixture',UTC_TIMESTAMP(),${max},10);
+        VALUES(${section},@teacher,'${tag}-${name}','Fixture kiểm thử học tập',UTC_TIMESTAMP(),${max},10);
       SET @${name}=LAST_INSERT_ID();
       INSERT INTO Assignment(AssessmentID,OpenDate,DueDate,AllowLateSubmission)
         VALUES(@${name},UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP()+INTERVAL 7 DAY,TRUE);

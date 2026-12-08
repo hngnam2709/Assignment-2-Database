@@ -4,11 +4,7 @@
     "name": "Đủ bảng và dựng DB từ đầu",
     "area": "Schema",
     "requirement": "BTL2 1.1; mapping tr.14–15",
-    "tasks": [
-      "T02"
-    ],
-    "owner": "TV01",
-    "action": "Chạy bộ cài trên DB trống; đối chiếu 22 bảng gốc và các thay đổi G0.",
+    "action": "Dựng DB từ đầu và đối chiếu toàn bộ bảng của hệ thống.",
     "expected": "Đủ bảng; PK/FK/UNIQUE/CHECK hoạt động; không lỗi FK vòng."
   },
   {
@@ -16,10 +12,6 @@
     "name": "Mỗi bảng có ít nhất 5 hàng",
     "area": "Schema",
     "requirement": "BTL2 1.2",
-    "tasks": [
-      "T13"
-    ],
-    "owner": "TV03",
     "action": "Chạy seed sạch; COUNT mọi bảng kể cả subtype/bảng nối/bổ sung.",
     "expected": "Mọi bảng ≥5 hàng; UserAccount đủ ba nhóm riêng biệt; không lệch counter."
   },
@@ -28,10 +20,6 @@
     "name": "Chặn khóa trùng và FK mồ côi",
     "area": "Schema",
     "requirement": "BTL2 1.1",
-    "tasks": [
-      "T02"
-    ],
-    "owner": "TV01",
     "action": "INSERT trùng PK/StudentCode/(StudentID,SectionID); INSERT FK không tồn tại.",
     "expected": "DB từ chối đúng constraint; dữ liệu gốc không đổi."
   },
@@ -40,10 +28,6 @@
     "name": "CHECK kiểm miền và mốc thời gian",
     "area": "Schema",
     "requirement": "BTL1 tr.10–11; BTL2 1.1",
-    "tasks": [
-      "T02"
-    ],
-    "owner": "TV01",
     "action": "Thử Capacity=0, MaxScore<=0, duration<=0, MaxAttempts<=0, Open>=Due, Started>Finished.",
     "expected": "Các vi phạm một dòng bị CHECK/NOT NULL chặn, không cần trigger thay thế."
   },
@@ -52,10 +36,6 @@
     "name": "ISA total và disjoint",
     "area": "Schema",
     "requirement": "BTL1 tr.12–15; D04",
-    "tasks": [
-      "T04"
-    ],
-    "owner": "TV01",
     "action": "Tạo user/assessment qua procedure; thử gắn hai subtype, subtype sai loại, bỏ parent chưa có subtype.",
     "expected": "Không có trạng thái cuối vi phạm; transaction lỗi rollback cả cha/con."
   },
@@ -64,10 +44,6 @@
     "name": "Trưởng khoa phải cùng khoa",
     "area": "Trigger",
     "requirement": "RB18",
-    "tasks": [
-      "T04"
-    ],
-    "owner": "TV01",
     "action": "Gán HeadID của Staff khoa khác; cho một Staff đứng đầu hai khoa; chuyển FacultyID của trưởng khoa.",
     "expected": "Sai khoa/đứng đầu hai khoa bị chặn; ca hợp lệ thành công."
   },
@@ -76,10 +52,6 @@
     "name": "Đúng một THEORY cho mỗi Course",
     "area": "Procedure",
     "requirement": "RB06",
-    "tasks": [
-      "T04"
-    ],
-    "owner": "TV01",
     "action": "Tạo môn+THEORY; thêm THEORY thứ hai; xóa/đổi THEORY cuối; thử tạo PRACTICE lặp.",
     "expected": "Không trùng loại; mỗi môn hoàn tất có đúng 1 THEORY; không còn parent thiếu bắt buộc."
   },
@@ -88,10 +60,6 @@
     "name": "Không trùng lịch giảng viên hoặc phòng",
     "area": "Procedure",
     "requirement": "RB05; D05",
-    "tasks": [
-      "T04"
-    ],
-    "owner": "TV01",
     "action": "Hai lớp cùng ngày/học kỳ có giao giờ; thử giáp ranh End=Start và UPDATE đổi phòng/teacher.",
     "expected": "Giao khoảng bị chặn theo chính sách; giáp ranh hợp lệ; ngoại lệ chỉ có khi đã mô hình hóa."
   },
@@ -100,10 +68,6 @@
     "name": "Hai giảng viên giành một lớp",
     "area": "Procedure",
     "requirement": "RB02",
-    "tasks": [
-      "T04"
-    ],
-    "owner": "TV01",
     "action": "Hai kết nối đồng thời nhận cùng lớp chưa có PrimaryInstructor.",
     "expected": "Chỉ một người thành công; lớp không bị ghi đè phụ trách ngoài quy trình."
   },
@@ -112,10 +76,6 @@
     "name": "Khóa tài khoản giữa phiên",
     "area": "Web",
     "requirement": "RB01",
-    "tasks": [
-      "T05"
-    ],
-    "owner": "TV01",
     "action": "Đăng nhập active, khóa user rồi gọi lại route nộp/chấm/ghi danh bằng phiên cũ.",
     "expected": "Yêu cầu bảo vệ bị từ chối; không phát sinh dữ liệu."
   },
@@ -124,10 +84,6 @@
     "name": "Ghi danh nhóm hợp lệ",
     "area": "Procedure",
     "requirement": "2.1 INSERT; RB03/04",
-    "tasks": [
-      "T08"
-    ],
-    "owner": "TV02",
     "action": "CALL sp_Enrollment_Insert với nhóm cùng môn/học kỳ còn chỗ.",
     "expected": "Tạo đủ Enrollment các thành phần trong 1 transaction; trả ID đúng."
   },
@@ -136,10 +92,6 @@
     "name": "Trùng ghi danh hoặc nhóm sai",
     "area": "Procedure",
     "requirement": "2.1 INSERT; RB04",
-    "tasks": [
-      "T08"
-    ],
-    "owner": "TV02",
     "action": "Ghi danh lại cùng nhóm; chọn group không tồn tại/sai học kỳ; tài khoản khóa.",
     "expected": "Lỗi cụ thể; không thêm hàng, không tạo nhóm dở."
   },
@@ -148,10 +100,6 @@
     "name": "Tranh chỗ cuối bằng hai kết nối",
     "area": "Tích hợp",
     "requirement": "RB03",
-    "tasks": [
-      "T12"
-    ],
-    "owner": "TV02",
     "action": "Fixture Capacity còn 1 chỗ; hai session cùng CALL ghi danh; chạy cả đường reactivate.",
     "expected": "Chỉ một session chiếm chỗ; tổng đang học ≤Capacity; rollback không mất chỗ."
   },
@@ -160,10 +108,6 @@
     "name": "Một lớp trong nhóm đầy phải rollback cả nhóm",
     "area": "Procedure",
     "requirement": "RB04",
-    "tasks": [
-      "T08"
-    ],
-    "owner": "TV02",
     "action": "Nhóm THEORY còn chỗ/PRACTICE đầy; CALL insert.",
     "expected": "Không có Enrollment lẻ ở THEORY hoặc PRACTICE."
   },
@@ -172,10 +116,6 @@
     "name": "Cập nhật trạng thái và kích hoạt lại",
     "area": "Procedure",
     "requirement": "2.1 UPDATE; RB03/04",
-    "tasks": [
-      "T09"
-    ],
-    "owner": "TV02",
     "action": "Rút nhóm theo policy; reactivate lúc đầy; thử chuyển trạng thái không hợp lệ.",
     "expected": "Chuyển hợp lệ đồng bộ nhóm; reactivate đầy bị chặn; giữ lịch sử kết quả."
   },
@@ -184,10 +124,6 @@
     "name": "Xóa ghi danh nhầm chưa có lịch sử",
     "area": "Procedure",
     "requirement": "2.1 DELETE",
-    "tasks": [
-      "T03"
-    ],
-    "owner": "TV01",
     "action": "Admin active xóa fixture nhóm chưa có Submission/QuizAttempt/Grade.",
     "expected": "Xóa đúng phạm vi nhóm atomic, trả kết quả rõ; FK không mồ côi."
   },
@@ -196,10 +132,6 @@
     "name": "Không xóa được ghi danh có lịch sử",
     "area": "Procedure",
     "requirement": "2.1 DELETE",
-    "tasks": [
-      "T03"
-    ],
-    "owner": "TV01",
     "action": "Tạo lần lượt submission/quizattempt/grade; CALL delete; thử actor không phải Admin.",
     "expected": "E_DELETE_HAS_HISTORY hoặc E_FORBIDDEN; dữ liệu trước/sau giữ nguyên."
   },
@@ -208,10 +140,6 @@
     "name": "Search từ JOIN với WHERE và ORDER BY",
     "area": "Procedure",
     "requirement": "2.3 truy vấn 1",
-    "tasks": [
-      "T14"
-    ],
-    "owner": "TV03",
     "action": "Gọi theo section/keyword/status đơn lẻ và kết hợp; blank/NULL; không kết quả.",
     "expected": "Đúng hàng/cột và thứ tự ổn định; procedure chỉ SELECT; Enrollment có trong truy vấn."
   },
@@ -220,10 +148,6 @@
     "name": "Aggregate GROUP BY HAVING không nhân đếm",
     "area": "Procedure",
     "requirement": "2.3 truy vấn 2",
-    "tasks": [
-      "T15"
-    ],
-    "owner": "TV03",
     "action": "Dùng lớp rỗng, đúng ngưỡng, dưới ngưỡng; lớp có nhiều submissions của một sinh viên.",
     "expected": "WHERE/HAVING theo input đúng; số lượng không tăng do JOIN; ORDER BY đúng."
   },
@@ -232,10 +156,6 @@
     "name": "Tính trung bình điểm đã công bố",
     "area": "Function",
     "requirement": "2.4 hàm 1",
-    "tasks": [
-      "T25"
-    ],
-    "owner": "TV05",
     "action": "Fixture Grade 5/10 và 15/20 đã công bố, thêm điểm chưa công bố.",
     "expected": "Trả 62.5%; loại điểm chưa công bố; trong function có cursor, query, IF/LOOP."
   },
@@ -244,10 +164,6 @@
     "name": "Tính tỷ lệ nộp trễ đúng mẫu số",
     "area": "Function",
     "requirement": "2.4 hàm 2",
-    "tasks": [
-      "T26"
-    ],
-    "owner": "TV05",
     "action": "Ba lần đã nộp đúng lớp, 1 trễ; thêm draft và bài lớp khác.",
     "expected": "Trả xấp xỉ 33.33% theo làm tròn đã chốt; bỏ draft/lớp khác; có cursor/IF/LOOP/query."
   },
@@ -256,11 +172,6 @@
     "name": "Hai hàm xử lý input sai và dữ liệu rỗng",
     "area": "Function",
     "requirement": "2.4",
-    "tasks": [
-      "T25",
-      "T26"
-    ],
-    "owner": "TV05",
     "action": "Gọi mỗi function với NULL/ID không tồn tại/không có điểm hoặc bài; thêm điểm 0.",
     "expected": "Input sai có lỗi nghĩa; không có dữ liệu trả NULL; 0 là điểm/tỷ lệ hợp lệ."
   },
@@ -269,10 +180,6 @@
     "name": "Bài nộp phải đúng lớp và đang học",
     "area": "Trigger",
     "requirement": "RB09",
-    "tasks": [
-      "T19"
-    ],
-    "owner": "TV04",
     "action": "Direct INSERT/UPDATE Submission cho user khóa/withdrawn/không đúng lớp; thử đổi StudentID/AssignmentID.",
     "expected": "Trigger từ chối từng đường vi phạm; bài hợp lệ được nhận."
   },
@@ -281,10 +188,6 @@
     "name": "Biên thời điểm mở bài tập",
     "area": "Trigger",
     "requirement": "RB10",
-    "tasks": [
-      "T19"
-    ],
-    "owner": "TV04",
     "action": "SubmittedAt ngay trước OpenDate, bằng OpenDate và sau OpenDate.",
     "expected": "Trước mở bị chặn; từ mở được nhận nếu các điều kiện khác đúng."
   },
@@ -293,10 +196,6 @@
     "name": "Nộp đúng hạn và nộp muộn",
     "area": "Trigger",
     "requirement": "RB10",
-    "tasks": [
-      "T19"
-    ],
-    "owner": "TV04",
     "action": "Nộp bằng DueDate; sau DueDate khi AllowLate=false/true.",
     "expected": "Đúng hạn không late; cấm late thì lỗi; cho late thì nhận và IsLate đúng khi đọc."
   },
@@ -305,11 +204,6 @@
     "name": "AttemptNo và MaxAttempts khi nộp đồng thời",
     "area": "Tích hợp",
     "requirement": "RB11",
-    "tasks": [
-      "T10",
-      "T12"
-    ],
-    "owner": "TV02",
     "action": "Nộp lần 1/2, limit 2, thử lần3; MaxAttempts NULL; hai kết nối cùng nộp.",
     "expected": "Giữ lịch sử; thứ tự tăng 1; không trùng, không vượt limit kể cả concurrent."
   },
@@ -318,10 +212,6 @@
     "name": "File lỗi làm rollback toàn bộ bài nộp",
     "area": "Procedure",
     "requirement": "Nghiệp vụ nộp bài; đề xuất transaction",
-    "tasks": [
-      "T10"
-    ],
-    "owner": "TV02",
     "action": "Gọi nộp có 2 file, file thứ 2 vi phạm metadata/FK/size; đối chiếu trước/sau.",
     "expected": "Không còn Submission hoặc SubmissionFile ghi dở; counter không tăng sai."
   },
@@ -330,11 +220,6 @@
     "name": "Điểm biên và thay đổi MaxScore",
     "area": "Trigger",
     "requirement": "RB12",
-    "tasks": [
-      "T19",
-      "T27"
-    ],
-    "owner": "TV04",
     "action": "Score NULL/0/MaxScore/<0/>MaxScore; thử giảm Assessment.MaxScore dưới điểm hiện có.",
     "expected": "NULL theo chính sách chưa chấm; điểm biên nhận; ngoài miền và parent update gây sai bị chặn/xử lý rõ."
   },
@@ -343,10 +228,6 @@
     "name": "Counter cập nhật sau INSERT",
     "area": "Trigger",
     "requirement": "2.2.2; D01",
-    "tasks": [
-      "T20"
-    ],
-    "owner": "TV04",
     "action": "Đọc counter; INSERT Submission fixture hợp lệ; đối chiếu COUNT(*).",
     "expected": "Counter tăng 1 theo số dòng Submission, kể cả draft theo D01; bằng truy vấn đếm."
   },
@@ -355,10 +236,6 @@
     "name": "Counter khi đổi AssignmentID và trạng thái",
     "area": "Trigger",
     "requirement": "2.2.2; D01",
-    "tasks": [
-      "T20"
-    ],
-    "owner": "TV04",
     "action": "UPDATE chuyển bài fixture sang assignment hợp lệ khác; đổi draft/submitted trên cùng dòng.",
     "expected": "Cha cũ giảm1, cha mới tăng1; đổi trạng thái không đổi số dòng; tổng khớp COUNT."
   },
@@ -367,10 +244,6 @@
     "name": "Counter sau DELETE và rollback",
     "area": "Trigger",
     "requirement": "2.2.2; D01",
-    "tasks": [
-      "T20"
-    ],
-    "owner": "TV04",
     "action": "DELETE fixture được phép, đối chiếu; transaction thêm/xóa rồi ROLLBACK.",
     "expected": "Counter đúng sau delete; rollback phục hồi cả dữ liệu và counter; không dựa cascade."
   },
@@ -379,10 +252,6 @@
     "name": "Counter với multi-row DML và seed",
     "area": "Trigger",
     "requirement": "2.2.2; D01",
-    "tasks": [
-      "T20"
-    ],
-    "owner": "TV04",
     "action": "INSERT/UPDATE/DELETE nhiều hàng hợp lệ; dựng lại DB+seed từ đầu.",
     "expected": "Mỗi cha có counter bằng COUNT(*); không âm, không đếm hai lần khi seed."
   },
@@ -391,23 +260,14 @@
     "name": "Cập nhật bảng cha không làm sai bài đã nộp",
     "area": "Trigger",
     "requirement": "RB09/10/11/12",
-    "tasks": [
-      "T19",
-      "T21"
-    ],
-    "owner": "TV04",
     "action": "Sửa DueDate/AllowLate/MaxAttempts/EnrollmentStatus/MaxScore khi đã có bài/điểm.",
-    "expected": "Từ chối hoặc xử lý đúng chính sách G0; không âm thầm tạo dữ liệu trái RB."
+    "expected": "Giữ tính hợp lệ của bài nộp và điểm đã ghi khi cập nhật dữ liệu cha."
   },
   {
     "id": "TC34",
     "name": "Quiz đúng thời gian số lần và lớp",
     "area": "Trigger",
     "requirement": "RB09/11/12/14",
-    "tasks": [
-      "T21"
-    ],
-    "owner": "TV04",
     "action": "QuizAttempt sai lớp, vượt limit, Finished<Started, score vượt MaxScore; thử update quiz parent.",
     "expected": "CHECK/routine/trigger chặn đúng phần; ca hợp lệ nhận; chưa có Finish/Score được NULL."
   },
@@ -416,10 +276,6 @@
     "name": "Feedback đúng tác giả cùng bài không chu trình",
     "area": "Trigger",
     "requirement": "RB16",
-    "tasks": [
-      "T21"
-    ],
-    "owner": "TV04",
     "action": "Tạo phản hồi gốc/con hợp lệ; khác Submission, user sai, self-cycle, vòng A→B→C→A bằng UPDATE.",
     "expected": "Chặn mọi vi phạm; cây trả lời hợp lệ vẫn ghi được."
   },
@@ -428,10 +284,6 @@
     "name": "Tài liệu chia sẻ đúng giáo viên phụ trách",
     "area": "Trigger",
     "requirement": "RB17",
-    "tasks": [
-      "T16"
-    ],
-    "owner": "TV03",
     "action": "Gắn resource vào hai lớp uploader phụ trách; gắn lớp thứ3 sai; đổi uploader/teacher.",
     "expected": "Chỉ liên kết đúng quyền được giữ; đường UPDATE cũng được kiểm."
   },
@@ -440,10 +292,6 @@
     "name": "Chấm đúng quyền và đồng bộ Grade",
     "area": "Procedure",
     "requirement": "RB12/13/15",
-    "tasks": [
-      "T27"
-    ],
-    "owner": "TV05",
     "action": "Teacher đúng/sai lớp, Student/Admin thử chấm; enrollment sai lớp/withdrawn; ghi rồi sửa điểm.",
     "expected": "Chỉ teacher active phụ trách nhận; Grade unique đúng lớp; rollback giữ điểm nhất quán."
   },
@@ -452,10 +300,6 @@
     "name": "Web CRUD gọi stored procedure thật",
     "area": "Web",
     "requirement": "BTL2 phần 3",
-    "tasks": [
-      "T11"
-    ],
-    "owner": "TV02",
     "action": "Tạo/sửa/xóa từ UI; search; xem route/query log và SELECT kiểm DB sau reload.",
     "expected": "Cả 3 thao tác gọi procedure 2.1; danh sách dùng procedure 2.3; không mock hoặc DML thay thế."
   },
@@ -464,11 +308,6 @@
     "name": "Phân quyền bài nộp và điểm",
     "area": "Web",
     "requirement": "RB01/09/13/15",
-    "tasks": [
-      "T22",
-      "T28"
-    ],
-    "owner": "TV04",
     "action": "Đổi ID bài nộp ở URL, giả ActorID ở form, sinh viên khác xem điểm; xem chưa công bố.",
     "expected": "Backend lấy actor từ session; chặn truy cập ngoài quyền; sinh viên chỉ xem phần mình đã công bố."
   },
@@ -477,10 +316,6 @@
     "name": "Luồng E2E từ dữ liệu sạch",
     "area": "Tích hợp",
     "requirement": "BTL2 phần 1–3",
-    "tasks": [
-      "T30"
-    ],
-    "owner": "TV05",
     "action": "Cài sạch → ghi danh → nộp hai lần → chấm → công bố → lọc báo cáo → thử xóa có lịch sử.",
     "expected": "Tất cả dùng cùng DB thật; dữ liệu/điểm/counter khớp; xóa sai bị chặn; log gắn commit."
   },
@@ -489,36 +324,22 @@
     "name": "Quyền Admin quản lý tài khoản và môn",
     "area": "Procedure",
     "requirement": "RB07/08",
-    "tasks": [
-      "T04"
-    ],
-    "owner": "TV01",
     "action": "Admin active/locked, Staff/Student thử tạo/sửa môn và khóa/mở khóa user.",
     "expected": "Chỉ Admin active được phép; lỗi cụ thể; không dựa ẩn nút UI."
   },
   {
     "id": "TC42",
-    "name": "Đăng ký nhóm và chính sách điểm chung đã chốt",
+    "name": "Cấu trúc nhóm và trạng thái ghi danh",
     "area": "Tích hợp",
-    "requirement": "RB04; D02/D06",
-    "tasks": [
-      "T07",
-      "T08",
-      "T27"
-    ],
-    "owner": "TV02",
-    "action": "Sau G0 tạo nhóm THEORY/PRACTICE đúng cấu trúc; đăng ký/rút; đối chiếu trọng số và tổng hợp theo chính sách.",
-    "expected": "Không nhóm sai môn/học kỳ; transaction atomic; chỉ báo đã đủ RB04 khi quy tắc điểm chung đã hiện thực."
+    "requirement": "RB04; D02/D05",
+    "action": "Thử nhóm thiếu lý thuyết, nhóm chứa lớp khác môn, đăng ký và rút nhóm hợp lệ.",
+    "expected": "Từ chối cấu trúc sai. Đăng ký và chuyển trạng thái cả nhóm trong cùng giao dịch."
   },
   {
     "id": "TC43",
     "name": "Input WHERE HAVING và lỗi dễ hiểu",
     "area": "Web",
     "requirement": "3.2/3.3",
-    "tasks": [
-      "T17"
-    ],
-    "owner": "TV03",
     "action": "Đổi textbox/combo/ngưỡng; nhập chuỗi chứa ký tự SQL; search rỗng; thử delete invalid.",
     "expected": "Input tham số hóa; kết quả lọc đúng; lỗi nghiệp vụ rõ; UI không crash hoặc lộ lỗi stack/secret."
   },
@@ -526,13 +347,8 @@
     "id": "TC44",
     "name": "Runner và gói bàn giao chạy lại được",
     "area": "Tích hợp",
-    "requirement": "BTL2 yêu cầu minh họa; đề xuất QA",
-    "tasks": [
-      "T06",
-      "T29"
-    ],
-    "owner": "TV01",
-    "action": "Máy/DB sạch chạy README và suite; cố ý đổi một expected trong fixture test để kiểm runner.",
-    "expected": "Exit code phản ánh lỗi; log đủ TestID/commit; gói không secret; đủ SQL tác giả 5/5."
+    "requirement": "BTL2 yêu cầu minh họa",
+    "action": "Kiểm tra tệp bàn giao và cố ý đổi danh sách bảng mong đợi để kiểm mã thoát của runner.",
+    "expected": "Có tài liệu và cấu hình dựng ứng dụng. Gói nộp không chứa giá trị bí mật. Runner trả mã lỗi đúng."
   }
 ]

@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
-import { runTV05Flow, runTV05Grading } from './tv05-flow.mjs';
-import { PendingCase } from '../sql/harness.mjs';
+import { runLearningFlow, runGradingFlow } from './learning-flow.mjs';
 import { queryRows } from '../../scripts/mysql.mjs';
 const env = parseEnv(readFileSync(new URL('../../.env', import.meta.url), 'utf8'));
 const base = process.env.LMS_WEB_BASE || 'http://127.0.0.1:' + (env.WEB_PORT || '3000');
@@ -203,14 +202,5 @@ test('Admin tra cứu danh mục, CRUD khoa và vô hiệu hóa tài khoản gi�
   }
 });
 
-for (const [name, scenario] of [
-  ['TV05 T28: quyền chấm, chưa công bố/công bố và D06 qua HTTP', runTV05Grading],
-  ['TV05 TC40: ghi danh → nộp hai lần → chấm → công bố → báo cáo → chặn xóa lịch sử', runTV05Flow]
-]) test(name, async t => {
-    try { await scenario(); }
-    catch (error) {
-      // Cùng quy ước SQL CI: stub phụ thuộc là TODO, lỗi nghiệp vụ thật vẫn FAIL.
-      if (error instanceof PendingCase || /TODO:T\d\d:/.test(error.message)) t.todo(error.message);
-      throw error;
-    }
-  });
+test('Quyền chấm và công bố điểm của lượt nộp hiện hành qua HTTP', runGradingFlow);
+test('Ghi danh, nộp hai lần, công bố điểm, báo cáo và giữ lịch sử ghi danh', runLearningFlow);

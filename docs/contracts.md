@@ -1,6 +1,6 @@
 # Hợp đồng SQL và web
 
-Dùng MySQL 8.4 với Node, Express, mysql2 và EJS. Giữ đúng thứ tự tham số và tên cột trả về. PHP hay một backend khác cũng có thể dùng cùng hợp đồng SQL nếu nhóm quyết định đổi.
+Dùng MySQL 8.4 với Node.js, Express, mysql2 và EJS. Ứng dụng gọi procedure theo thứ tự tham số và đọc các cột dưới đây.
 
 | Đối tượng | Đầu vào theo thứ tự | Kết quả web đọc / nghiệp vụ |
 |---|---|---|
@@ -32,9 +32,9 @@ Report chỉ SELECT. Web truyền biến qua placeholder. Mọi INSERT/UPDATE/DE
 - Mỗi routine ghi giữ transaction của nó. Khóa hàng theo thứ tự xác định, xử lý lỗi bằng ROLLBACK/RESIGNAL, COMMIT toàn bộ. Kiểm ca hai session độc lập cho RB03 và RB11.
 - Thứ tự Compose là schema → procedure/hàm → dữ liệu demo → hash login → seed bài tập → trigger và backfill → quyền lms_app. Trong DB mới, seed ban đầu chạy trước khi cài trigger, nên phải kiểm tính hợp lệ bằng test. Kiểm bộ đếm sau backfill bằng TC32 và lệnh demo.
 - Account ứng dụng chỉ SELECT trên v_Login và EXECUTE routine. SQL của nhóm không cần bật quyền ghi bảng cho account web.
-- Tổng điểm môn (RB04) là quyết định riêng của nhóm. Điểm % từ function thống kê hoạt động đã công bố có ý nghĩa khác.
+- Hàm điểm trả phần trăm trung bình của hoạt động đã công bố. Hệ thống không lưu điểm tổng kết quy đổi theo trọng số lý thuyết và thực hành.
 
-## D06 · Lượt cấp điểm (TV05)
+## D06 · Lượt cấp điểm
 
 - Lượt hiện hành của một cặp `(AssignmentID, StudentID)` là lượt `SUBMITTED` có `AttemptNo` cao nhất. Bản nháp mới hơn không thay lượt này.
 - `sp_GradeSubmission` chỉ chấm lượt hiện hành; chấm lượt cũ hoặc DRAFT trả `E_INVALID_TRANSITION`. Tái chấm/công bố cập nhật cùng `GradeID`, không thêm Grade thứ hai.

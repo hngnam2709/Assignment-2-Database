@@ -1,8 +1,7 @@
 USE lms;
 SET NAMES utf8mb4;
 
--- TV03 seed: sample data in 07_sample.sql remains the stable fixture. The
--- rows below complete every base table to at least five meaningful rows.
+-- Bổ sung dữ liệu để mỗi bảng có ít nhất năm dòng, giữ ID của dữ liệu mẫu.
 START TRANSACTION;
 
 INSERT INTO Faculty (FacultyID, FacultyName) VALUES

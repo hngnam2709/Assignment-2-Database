@@ -10,7 +10,7 @@ const pick = (value, allowed, label) => {
   return value;
 };
 
-// T05/TV01 · RB07/RB08. Route chỉ chuyển actor từ session; quyền Admin active được kiểm lại trong sp_Admin_*.
+// RB07/RB08. Route chỉ chuyển actor từ session; quyền Admin active được kiểm lại trong sp_Admin_*.
 function adminRoutes(db) {
   const router = Router();
   const done = (req, res, message) => { req.session.flash = message; res.redirect(303, '/admin'); };

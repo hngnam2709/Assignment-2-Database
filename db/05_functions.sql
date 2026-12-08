@@ -1,7 +1,7 @@
 USE lms;
 DELIMITER $$
 
--- T25/T26 · Hai hàm thống kê dùng cursor; chỉ làm tròn kết quả cuối.
+-- Hai hàm thống kê dùng cursor; chỉ làm tròn kết quả cuối.
 -- Kiểm tồn tại bằng EXISTS để không kích hoạt handler NOT FOUND trước OPEN.
 DROP FUNCTION IF EXISTS fn_AvgPublishedScore$$
 CREATE FUNCTION fn_AvgPublishedScore(p_EnrollmentID INT UNSIGNED)

@@ -1,23 +1,23 @@
-# Cách kiểm thử
+# Kiểm thử LMS
 
-`npm test` chạy kiểm tra nhanh trên code của khung. `npm run test:web` cần web và MySQL đang chạy. Các check HTTP mẫu kiểm tra login, quyền theo vai trò và bài tập đã seed.
+Khởi động web và MySQL theo [hướng dẫn cài đặt](../README.md#khởi-động), rồi chạy các lệnh sau trong thư mục gốc.
 
-Để thử giao diện với dữ liệu lớn hơn, dùng [dataset 1.000 tài khoản](../docs/dataset-1000.md) trên một project Compose riêng.
+| Lệnh | Nội dung |
+|---|---|
+| `npm test` | Kiểm tra đầu vào, mật khẩu, ánh xạ lỗi và chữ ký procedure. |
+| `npm run test:web` | Đăng nhập thật qua HTTP và kiểm tra quyền, thao tác theo vai trò và luồng nộp bài. |
+| `npm run test:db` | Chạy toàn bộ 44 ca trên MySQL với dữ liệu mẫu. |
+| `npm run test:db -- TC24` | Chạy riêng ca biên thời điểm mở bài. |
+| `node scripts/db.mjs demo` | Minh họa truy vấn báo cáo và đối soát bộ đếm trước, sau khi nộp và xóa lượt nộp. |
 
-**44 case của nhóm** nằm trong [cases.json](cases.json). Mỗi mã có dữ liệu đầu vào, kết quả mong đợi, task và người phụ trách. Các hàm để điền nằm trong `sql/TV01.mjs` đến `sql/TV05.mjs`. Tìm TestID để mở đúng hàm.
+[Dữ liệu và kết quả mong đợi của 44 ca](cases.json) được tra cứu theo mã `TC01` đến `TC44`. Các ca chạy trong [tests/sql/](sql/) được tổ chức theo nghiệp vụ.
 
-- `node tests/sql/run.mjs TC01` xác nhận bảng và các loại constraint nền.
-- `node tests/sql/run.mjs TC02` đếm hàng thực tế ở mọi bảng.
-- `TC18` và `TC19` thử hai procedure truy vấn với tham số và kết quả cụ thể.
-- `TC24` kiểm cả trước mở, đúng giờ mở và sau giờ mở. Test so khớp mã lỗi và chạy trong transaction riêng.
-- Bộ test tích hợp có 44 ca. Dùng fixture riêng cho thao tác ghi/xóa và hai kết nối cho TC13/TC26.
+Bộ kiểm thử cần cơ sở dữ liệu demo. Các ca cài đặt sạch đối chiếu bảng và dữ liệu mẫu, còn các ca tích hợp tạo dữ liệu riêng và dọn sau khi chạy. Các ca tranh chấp dùng hai kết nối MySQL.
 
-Hàm `queryRows(sql)` trả mảng các hàng, mỗi hàng là mảng chuỗi. `mysql(sql)` dùng một phiên MySQL cho **toàn bộ chuỗi SQL**. Muốn test transaction, gom setup/action/assert SQL cùng một lần gọi. Với procedure tự COMMIT, dùng fixture thử riêng và dọn dữ liệu có chủ đích. Với HTTP, gọi qua fetch và dùng session thật như ở [web.test.mjs](api/web.test.mjs).
+Runner SQL ghi thời điểm, mã commit và kết quả của từng ca vào `test-results/run-*.json`. Mã thoát `0` nghĩa là tất cả ca đã chọn đạt, `1` nghĩa là có ca lỗi, `2` nghĩa là đối số hoặc cơ sở dữ liệu chưa sẵn sàng.
 
-`node tests/sql/run.mjs` không có tham số sẽ chạy cả danh mục. Mã thoát `0` khi tất cả case đã chọn PASS, `1` khi có FAIL/TODO, `2` khi DB/đối số chưa sẵn sàng. Mỗi lần chạy lưu JSON riêng trong `test-results/`. Người chạy tải log lên dòng Notion tương ứng sau khi kiểm tra.
+## Kiểm thử trên GitHub
 
-## GitHub Actions
+[Workflow GitHub Actions](../.github/workflows/ci-cd.yml) dựng MySQL 8.4 trên volume mới và chạy cả ba bộ kiểm thử. Log SQL được lưu dưới dạng artifact. Khi công bố GitHub Release, workflow chỉ đẩy image web có tag theo commit lên GHCR sau khi kiểm thử thành công.
 
-Workflow [LMS CI/CD](../.github/workflows/ci-cd.yml) dựng MySQL 8.4 và web trên volume mới, chạy unit test, test HTTP và `node tests/sql/run.mjs --ci`. Chế độ CI chạy cả TC02 và TC44. Ca `FAIL` làm workflow thất bại, còn ca chưa triển khai được ghi `TODO`. Log SQL có mã commit trên GitHub Actions và được lưu trong artifact.
-
-Khi một GitHub Release được công bố, workflow yêu cầu toàn bộ 44 ca SQL đạt trước khi đẩy Docker image web lên GHCR. Image dùng tag `sha-<commit>`. Tải image từ package của repo bằng tài khoản có quyền đọc. Thông tin tài khoản demo phục vụ kiểm thử được tạo trong runner.
+Có thể tạo một môi trường Compose riêng để thử giao diện với [dataset 1.000 tài khoản](../docs/dataset-1000.md).

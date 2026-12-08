@@ -1,4 +1,4 @@
-import { assert, mysql, queryRows, pending, expectSqlError } from './harness.mjs';
+import { assert, mysql, queryRows, expectSqlError } from './harness.mjs';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, statSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 const expectedTables = JSON.parse(readFileSync(process.env.LMS_EXPECTED_TABLES || new URL('./tables.json', import.meta.url), 'utf8'));
 
 
-// ---------- T04 ----------
+// Fixture tài khoản, danh mục và lớp học phần.
 // Dữ liệu thử: Email fxt04-*, CourseCode/SectionCode/Title/FacultyName bắt đầu bằng FXT04. Dọn bằng @lms_maintenance (chỉ phiên thử).
 function cleanupT04() {
   mysql(`
@@ -513,7 +513,7 @@ export default {
         ['Submission', "INSERT INTO Submission (AssignmentID,StudentID,AttemptNo,SubmittedAt,SubmissionStatus) VALUES (501,9101,1,UTC_TIMESTAMP(),'SUBMITTED');", 'DELETE FROM Submission WHERE StudentID = 9101;']
       ];
       for (const [name, insert, remove] of histories) {
-        mysql(insert);   // Submission cần trigger T19/T20 xong; nếu chưa, lỗi TODO:T19 được runner tính là TODO.
+        mysql(insert);
         try {
           expectSqlError('CALL sp_Enrollment_Delete(1, 9101);', 'E_DELETE_HAS_HISTORY');
           expectSqlError('CALL sp_Enrollment_Delete(1, 9102);', 'E_DELETE_HAS_HISTORY');
@@ -592,16 +592,11 @@ export default {
       if (secrets.some(secret => body.includes(secret))) leaks.push(rel);
     }
     assert.deepEqual(leaks, [], 'Secret xuất hiện trong: ' + leaks.join(', '));
-    // (3) Đủ SQL tác giả 5/5: mỗi dòng TV có họ tên, SQL và PR/commit.
-    const rows = readFileSync(join(root, 'docs/contributions.md'), 'utf8').split('\n').filter(l => /^\| TV0[1-5] /.test(l))
-      .map(l => l.split('|').slice(1, -1).map(c => c.trim()));
-    assert.equal(rows.length, 5, 'contributions.md phải có 5 dòng TV01–TV05');
-    const incomplete = rows.filter(r => !r[1] || !r[2] || !r[3]).map(r => r[0]);
-    assert.deepEqual(incomplete, [], 'Thiếu họ tên/SQL/PR-commit của: ' + incomplete.join(', '));
-    // (4) Báo cáo và README không còn TODO(T06).
-    for (const file of ['README.md', 'docs/report/README.md', 'docs/rb-matrix.md'])
-      assert.ok(!/TODO\(T0[16]\/TV01\)/.test(readFileSync(join(root, file), 'utf8')), file + ' còn TODO của TV01');
-    // (5) Runner phản ánh lỗi bằng exit code: expected cố ý sai → mã 1 và nêu đúng TestID; expected đúng → mã 0.
+    // Gói nộp có hướng dẫn, báo cáo và cấu hình để dựng lại môi trường.
+    for (const file of ['README.md', 'docs/report/README.md', 'docs/contracts.md', 'tests/README.md', 'compose.yaml', 'package.json']) {
+      assert.ok(readFileSync(join(root, file), 'utf8').trim(), 'Tệp bàn giao trống: ' + file);
+    }
+    // Runner trả mã 1 cho kiểm thử sai và mã 0 khi kết quả khớp.
     const dir = mkdtempSync(join(tmpdir(), 'lms-tc44-'));
     const wrong = join(dir, 'tables.json');
     writeFileSync(wrong, JSON.stringify([...expectedTables, 'BangKhongTonTai']));

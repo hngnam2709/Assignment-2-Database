@@ -40,7 +40,7 @@ function createApp(db, secret) {
     if (res.headersSent) return next(err);
     const { status, message } = publicError(err);
     if (status === 500) console.error(err.code || err.name, err.message);
-    res.status(status).render('error', { title: status === 501 ? 'Chức năng đang chờ thực hiện' : 'Chưa thực hiện được', message });
+    res.status(status).render('error', { title: 'Chưa thực hiện được', message });
   });
   return app;
 }

@@ -11,7 +11,7 @@ function learningRoutes(db) {
     res.render('assignments', { title: 'Bài tập và bài nộp', assignments, history, assignment });
   });
   router.post('/submissions', allow('STUDENT'), async (req, res) => {
-    // Gửi liên kết HTTPS và metadata qua hợp đồng T10.
+    // Gửi liên kết HTTPS và metadata cho procedure nộp bài.
     await db.submit(req.actor.UserID, integer(req.body.assignment, 'Mã bài tập'), fileMetadata(req.body));
     res.redirect(303, '/assignments');
   });
@@ -24,7 +24,7 @@ function learningRoutes(db) {
     await db.grade(req.actor.UserID, integer(req.body.submission, 'Mã bài nộp'), score(req.body.score), req.body.publish === '1');
     res.redirect(303, '/grades');
   });
-  // T28: Actor từ session; procedure chỉ cho chấm lượt SUBMITTED mới nhất.
+  // Actor từ session; procedure chỉ cho chấm lượt SUBMITTED mới nhất.
   return router;
 }
 module.exports = { learningRoutes };

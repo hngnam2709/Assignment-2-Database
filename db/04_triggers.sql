@@ -1,7 +1,15 @@
 USE lms;
 DELIMITER $$
 
--- Câu 2.2. Cài sau seed trong Compose để TV03 có thể xây fixture trước TV04.
+-- Dọn tên đối tượng của cơ sở dữ liệu đã dựng ở phiên bản trước.
+DROP TRIGGER IF EXISTS tr_Assessment_TV04_BU$$
+DROP TRIGGER IF EXISTS tr_TV05_Grade_BI$$
+DROP TRIGGER IF EXISTS tr_TV05_Grade_BU$$
+DROP TRIGGER IF EXISTS tr_TV05_Assessment_Grade_BU$$
+DROP TRIGGER IF EXISTS tr_TV05_Enrollment_Grade_BU$$
+DROP PROCEDURE IF EXISTS sp_TV05_ValidateGrade$$
+
+-- Compose nạp trigger sau dữ liệu mẫu và đối soát bộ đếm.
 -- Các trigger bảo vệ đường ghi trực tiếp và các procedure dùng chung.
 DROP TRIGGER IF EXISTS tr_Submission_Validate_BI$$
 CREATE TRIGGER tr_Submission_Validate_BI BEFORE INSERT ON Submission FOR EACH ROW
@@ -182,9 +190,9 @@ UPDATE Assignment a SET SubmissionCount = (
   SELECT COUNT(*) FROM Submission s WHERE s.AssignmentID = a.AssessmentID
 )$$
 
--- T19/T21: chặn chỉnh cha làm sai lớp hoặc miền điểm của dữ liệu đã ghi.
-DROP TRIGGER IF EXISTS tr_Assessment_TV04_BU$$
-CREATE TRIGGER tr_Assessment_TV04_BU BEFORE UPDATE ON Assessment FOR EACH ROW
+-- Bảo vệ lớp và miền điểm của các lượt đã ghi khi sửa Assessment.
+DROP TRIGGER IF EXISTS tr_Assessment_Attempt_BU$$
+CREATE TRIGGER tr_Assessment_Attempt_BU BEFORE UPDATE ON Assessment FOR EACH ROW
 BEGIN
   IF NEW.SectionID <> OLD.SectionID AND (
     EXISTS (SELECT 1 FROM Submission WHERE AssignmentID = OLD.AssessmentID FOR SHARE)
@@ -210,7 +218,7 @@ BEGIN
   END IF;
 END$$
 
--- T21: đường ghi quiz dùng chung kiểm tra cho INSERT và UPDATE.
+-- Thêm và sửa lượt quiz dùng chung quy tắc kiểm tra.
 DROP TRIGGER IF EXISTS tr_QuizAttempt_Validate_BI$$
 DROP TRIGGER IF EXISTS tr_QuizAttempt_Validate_BU$$
 DROP PROCEDURE IF EXISTS sp_Internal_ValidateQuizAttempt$$
@@ -304,7 +312,7 @@ BEGIN
   END IF;
 END$$
 
--- T21: cha phản hồi phải cùng bài nộp. Khóa bài nộp trước khi duyệt tổ tiên.
+-- Cha phản hồi phải cùng bài nộp. Khóa bài nộp trước khi duyệt tổ tiên.
 DROP TRIGGER IF EXISTS tr_Feedback_Validate_BI$$
 DROP TRIGGER IF EXISTS tr_Feedback_Validate_BU$$
 DROP PROCEDURE IF EXISTS sp_Internal_ValidateFeedback$$
@@ -431,20 +439,54 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_FORBIDDEN';
   END IF;
 END$$
--- T04/TV01: xem khối ngay bên dưới (ISA, trưởng khoa, THEORY, lịch/phân công).
--- T27/TV05 · RB12/13/15. Khối riêng; không thay trigger Submission/Quiz của TV04.
-DROP TRIGGER IF EXISTS tr_TV05_Grade_BI$$
-CREATE TRIGGER tr_TV05_Grade_BI BEFORE INSERT ON Grade FOR EACH ROW
+-- Kiểm tra dùng chung cho thao tác thêm hoặc cập nhật điểm.
+DROP PROCEDURE IF EXISTS sp_Internal_ValidateGrade$$
+CREATE PROCEDURE sp_Internal_ValidateGrade(IN p_EnrollmentID INT UNSIGNED,IN p_AssessmentID INT UNSIGNED,
+  IN p_StaffID INT UNSIGNED,IN p_Score DECIMAL(8,2),IN p_Published BOOLEAN)
+SQL SECURITY DEFINER
 BEGIN
-  CALL sp_TV05_ValidateGrade(NEW.EnrollmentID,NEW.AssessmentID,NEW.StaffID,NEW.Score,NEW.IsPublished);
+  DECLARE v_Section INT UNSIGNED DEFAULT NULL;
+  DECLARE v_EnrollmentSection INT UNSIGNED DEFAULT NULL;
+  DECLARE v_MaxScore DECIMAL(8,2);
+  DECLARE v_Status VARCHAR(12);
+  DECLARE v_Instructor INT UNSIGNED DEFAULT NULL;
+  DECLARE v_Staff INT UNSIGNED DEFAULT NULL;
+  SELECT SectionID,EnrollmentStatus INTO v_EnrollmentSection,v_Status FROM Enrollment
+    WHERE EnrollmentID=p_EnrollmentID FOR SHARE;
+  SELECT SectionID,MaxScore INTO v_Section,v_MaxScore FROM Assessment
+    WHERE AssessmentID=p_AssessmentID FOR SHARE;
+  IF v_Section IS NULL OR v_EnrollmentSection IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_NOT_FOUND';
+  END IF;
+  IF v_Section<>v_EnrollmentSection OR v_Status='WITHDRAWN' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION';
+  END IF;
+  SELECT PrimaryInstructorID INTO v_Instructor FROM CourseSection WHERE SectionID=v_Section FOR SHARE;
+  SELECT s.UserID INTO v_Staff FROM Staff s JOIN UserAccount u ON u.UserID=s.UserID
+    WHERE s.UserID=p_StaffID AND u.AccountStatus='ACTIVE' FOR SHARE;
+  IF v_Staff IS NULL OR v_Instructor IS NULL OR v_Instructor<>p_StaffID THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_FORBIDDEN';
+  END IF;
+  IF p_Score IS NULL OR p_Score<0 OR p_Score>v_MaxScore THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_SCORE_RANGE';
+  END IF;
+  IF p_Published IS NULL OR p_Published NOT IN (0,1) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_INPUT';
+  END IF;
 END$$
-DROP TRIGGER IF EXISTS tr_TV05_Grade_BU$$
-CREATE TRIGGER tr_TV05_Grade_BU BEFORE UPDATE ON Grade FOR EACH ROW
+
+DROP TRIGGER IF EXISTS tr_Grade_Validate_BI$$
+CREATE TRIGGER tr_Grade_Validate_BI BEFORE INSERT ON Grade FOR EACH ROW
 BEGIN
-  CALL sp_TV05_ValidateGrade(NEW.EnrollmentID,NEW.AssessmentID,NEW.StaffID,NEW.Score,NEW.IsPublished);
+  CALL sp_Internal_ValidateGrade(NEW.EnrollmentID,NEW.AssessmentID,NEW.StaffID,NEW.Score,NEW.IsPublished);
 END$$
-DROP TRIGGER IF EXISTS tr_TV05_Assessment_Grade_BU$$
-CREATE TRIGGER tr_TV05_Assessment_Grade_BU BEFORE UPDATE ON Assessment FOR EACH ROW
+DROP TRIGGER IF EXISTS tr_Grade_Validate_BU$$
+CREATE TRIGGER tr_Grade_Validate_BU BEFORE UPDATE ON Grade FOR EACH ROW
+BEGIN
+  CALL sp_Internal_ValidateGrade(NEW.EnrollmentID,NEW.AssessmentID,NEW.StaffID,NEW.Score,NEW.IsPublished);
+END$$
+DROP TRIGGER IF EXISTS tr_Assessment_Grade_BU$$
+CREATE TRIGGER tr_Assessment_Grade_BU BEFORE UPDATE ON Assessment FOR EACH ROW
 BEGIN
   DECLARE v_Invalid INT UNSIGNED DEFAULT 0;
   IF NEW.MaxScore<OLD.MaxScore THEN
@@ -456,8 +498,8 @@ BEGIN
     IF v_Invalid>0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='E_INVALID_TRANSITION'; END IF;
   END IF;
 END$$
-DROP TRIGGER IF EXISTS tr_TV05_Enrollment_Grade_BU$$
-CREATE TRIGGER tr_TV05_Enrollment_Grade_BU BEFORE UPDATE ON Enrollment FOR EACH ROW
+DROP TRIGGER IF EXISTS tr_Enrollment_Grade_BU$$
+CREATE TRIGGER tr_Enrollment_Grade_BU BEFORE UPDATE ON Enrollment FOR EACH ROW
 BEGIN
   DECLARE v_Grades INT UNSIGNED DEFAULT 0;
   IF NEW.StudentID<>OLD.StudentID OR NEW.SectionID<>OLD.SectionID THEN
@@ -467,11 +509,11 @@ BEGIN
 END$$
 
 -- =====================================================================
--- T04/TV01 · Tổ chức, phân quyền và lịch (RB02, RB05, RB06, RB18, D04)
+-- Tổ chức, phân quyền và lịch (RB02, RB05, RB06, RB18, D04)
 -- Mã lỗi: E_ISA_VIOLATION, E_THEORY_REQUIRED, E_DUPLICATE_COMPONENT, E_SCHEDULE_CONFLICT[:ROOM|:INSTRUCTOR],
 --         E_ALREADY_ASSIGNED, E_FACULTY_MISMATCH[:HEAD], E_ALREADY_HEAD  (đã thêm vào web/src/errors.cjs).
 -- Biến phiên bảo trì/ngoại lệ (chỉ routine hoặc test đặt, web chỉ có quyền EXECUTE):
---   @lms_maintenance = 1        cho phép xóa subtype/THEORY khi dọn dữ liệu thử.
+--   @lms_maintenance = 1        cho phép xóa cặp cha/subtype qua routine quản trị hoặc khi dọn fixture.
 --   @lms_reassign_section = ID  cho phép đổi/gỡ PrimaryInstructorID của đúng lớp đó (sp_Admin_ReassignInstructor).
 -- Mọi kiểm tra tồn tại dùng khóa đọc (FOR SHARE/UPDATE) để thấy dữ liệu mới nhất của giao dịch khác,
 -- và khóa hàng cha trước (UserAccount/Assessment/Semester) để hai phiên ghi song song bị xếp hàng.

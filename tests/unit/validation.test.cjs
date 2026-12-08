@@ -29,11 +29,10 @@ test('Mật khẩu demo kiểm tra bằng đúng định dạng mà setup ghi v�
   assert.equal(await verifyPassword('other', hash), false);
   assert.equal(await verifyPassword('example-test-only', 'DISABLED_UNTIL_SETUP'), false);
 });
-test('Lỗi TODO khác lỗi thực thi nghiệp vụ', () => {
+test('Lỗi SQL nghiệp vụ có mã HTTP và thông báo phù hợp', () => {
   assert.equal(publicError({sqlState:'45000',sqlMessage:'E_CAPACITY_FULL'}).status,409);
-  const pending = publicError({sqlState:'45000',sqlMessage:'TODO:T08:sp_Enrollment_Insert'});
-  assert.equal(pending.status,501);
-  assert.match(pending.message,/02_routines_enrollment\.sql/);
+  assert.equal(publicError({sqlState:'45000',sqlMessage:'E_FORBIDDEN'}).status,403);
+  assert.match(publicError({sqlState:'45000',sqlMessage:'E_INVALID_INPUT:DETAIL'}).message, /\(E_INVALID_INPUT\)$/);
 });
 test('Mọi CALL/SELECT hàm trong adapter web có đúng tên và số tham số SQL', () => {
   const root = path.resolve(__dirname, '../..');

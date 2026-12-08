@@ -333,7 +333,7 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_INVALID_INPUT';
   END IF;
   START TRANSACTION;
-  -- T03/TV01. (1) Quyền trước: chỉ Admin ACTIVE; kiểm trước khi lộ việc ghi danh có tồn tại hay không.
+  -- (1) Quyền trước: chỉ Admin ACTIVE; kiểm trước khi lộ việc ghi danh có tồn tại hay không.
   SELECT COUNT(*) INTO v_Admin FROM Admin a JOIN UserAccount u ON u.UserID = a.UserID
    WHERE a.UserID = p_ActorID AND u.AccountStatus = 'ACTIVE' FOR SHARE;
   IF v_Admin = 0 THEN
@@ -345,10 +345,10 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E_NOT_FOUND';
   END IF;
   -- (3) Khóa mọi ghi danh của sinh viên trong nhóm (một lần quét theo ix (StudentID, SectionID)) và đếm số hàng sẽ xóa.
-  --     Cùng thứ tự khóa này cần dùng ở T08/T09 (TV02) để hai giao dịch không khóa chéo nhau.
+  --     Tạo và cập nhật ghi danh dùng cùng thứ tự khóa này để hai giao dịch không khóa chéo nhau.
   SELECT COUNT(*) INTO v_Rows FROM Enrollment WHERE StudentID = v_StudentID AND GroupID = v_GroupID FOR UPDATE;
   -- (4) Lịch sử ở BẤT KỲ thành phần nào của nhóm thì giữ cả nhóm. Khóa chia sẻ để lượt nộp/làm quiz/chấm đồng thời
-  --     phải chờ giao dịch này, và sau khi xóa xong sẽ thấy ghi danh đã mất (T10/T19 cần đọc Enrollment bằng FOR SHARE/UPDATE).
+  --     phải chờ giao dịch này, và sau khi xóa xong sẽ thấy ghi danh đã mất (luồng nộp bài đọc Enrollment bằng FOR SHARE/UPDATE).
   SELECT COUNT(*) INTO v_History
     FROM Grade g JOIN Enrollment e ON e.EnrollmentID = g.EnrollmentID
    WHERE e.StudentID = v_StudentID AND e.GroupID = v_GroupID FOR SHARE;

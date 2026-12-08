@@ -1,4 +1,4 @@
-import { assert, mysql, queryRows, pending, expectSqlError } from './harness.mjs';
+import { assert, mysql, queryRows, expectSqlError } from './harness.mjs';
 import { mysqlAsync } from '../../scripts/mysql.mjs';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
@@ -41,7 +41,7 @@ function makeStudent(tag, passwordHash = `HASH_${tag}`) {
 
 function makeCourseWithGroup(tag, theoryCap = 30, practiceCap = 30, withPractice = true, dayBase = 4) {
   const [courseId, theoryComp, practiceComp] = call(
-    `CALL sp_Admin_CreateCourse(1,'FXT02${tag}','Môn thử T02 ${tag}',3,1,'FXT02 LT ${tag}',${withPractice ? `'FXT02 TH ${tag}'` : 'NULL'});`
+    `CALL sp_Admin_CreateCourse(1,'FXT02${tag}','Môn thử ghi danh ${tag}',3,1,'FXT02 LT ${tag}',${withPractice ? `'FXT02 TH ${tag}'` : 'NULL'});`
   ).map(Number);
 
   const secTheory = Number(call(
@@ -344,7 +344,7 @@ export default {
       queryRows(`CALL sp_Enrollment_Insert(1, ${s1}, ${groupId});`);
       const aId = Number(call(`CALL sp_CreateAssignment(2,${secTheory},'FXT02 Rollback','m',10,3,UTC_TIMESTAMP()-INTERVAL 1 HOUR,UTC_TIMESTAMP()+INTERVAL 1 DAY,TRUE);`)[0]);
 
-      // Thử nộp thành công 1 lần trước để xác nhận trigger Submission hoạt động (nếu chưa có T19, runner nhận diện TODO)
+      // Nộp hợp lệ một lần để xác nhận trigger hoạt động trước khi kiểm tra tệp lỗi.
       const okFiles = `JSON_ARRAY(JSON_OBJECT('FileName','ok1.sql','FileURL','https://example.org/ok1.sql','FileSize',0),JSON_OBJECT('FileName','ok2.sql','FileURL','https://example.org/ok2.sql','FileSize',200))`;
       const [subOk, attOk] = call(`CALL sp_SubmitAssignment(${s1}, ${aId}, ${okFiles});`).map(Number);
       assert.equal(attOk, 1);
@@ -428,18 +428,15 @@ export default {
       assert.match(selfRes.headers.get('location') || '', /\/assignments$/);
       assert.equal(count(`SELECT COUNT(*) FROM Enrollment WHERE StudentID=${svId} AND GroupID=${groupId}`), 2);
 
-      // (8) Đối chiếu danh sách tìm kiếm (sp_SearchEnrollments của TV03/T14)
+      // (8) Đối chiếu kết quả tìm kiếm theo mã sinh viên.
       const searchRes = await fetch(base + `/enrollments?search=1&keyword=FXT0238A`, { headers: admin.headers, redirect: 'manual' });
       const searchHtml = await searchRes.text();
-      if (searchRes.status === 501 && searchHtml.includes('T14')) {
-        pending('TC38: CRUD TV02 đã pass; chờ TV03 hoàn thiện T14 (sp_SearchEnrollments)');
-      }
       assert.equal(searchRes.status, 200);
       assert.match(searchHtml, /FXT0238A/);
     } finally { cleanupT02(); }
   },
 
-  // TC42 · Đăng ký nhóm và chính sách điểm chung đã chốt
+  // TC42 · Cấu trúc nhóm và trạng thái ghi danh
   TC42() {
     cleanupT02();
     try {
@@ -466,10 +463,7 @@ export default {
       call(`CALL sp_Enrollment_Update(1, ${rows[0][0]}, 'WITHDRAWN');`);
       assert.equal(count(`SELECT COUNT(*) FROM Enrollment WHERE StudentID=${s1} AND GroupID=${g1.groupId} AND EnrollmentStatus='WITHDRAWN'`), 2);
 
-      // Kiểm tra tài liệu quyết định D02/D05 và không còn TODO(T07/TV02)
       const rb = readFileSync(new URL('../../docs/rb-matrix.md', import.meta.url), 'utf8');
-      const wf = readFileSync(new URL('../../db/06_workflows.sql', import.meta.url), 'utf8');
-      assert.ok(!/TODO\(T07\/TV02\)/.test(wf), 'db/06_workflows.sql vẫn còn TODO(T07/TV02)');
       assert.match(rb, /D02/, 'rb-matrix.md thiếu mục D02');
       assert.match(rb, /D05/, 'rb-matrix.md thiếu mục D05');
     } finally { cleanupT02(); }

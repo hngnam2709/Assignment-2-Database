@@ -6,7 +6,7 @@ const assessmentFixture = title => `
   START TRANSACTION;
   INSERT INTO Assessment
     (SectionID, StaffID, Title, Description, CreatedAt, MaxScore, MaxAttempts)
-  VALUES (101, 2, '${title}', 'Fixture TV04', UTC_TIMESTAMP(), 10, 3);
+  VALUES (101, 2, '${title}', 'Fixture kiểm thử bài nộp', UTC_TIMESTAMP(), 10, 3);
   SET @aid = LAST_INSERT_ID();
 `;
 const assignmentFixture = title => assessmentFixture(title) + `

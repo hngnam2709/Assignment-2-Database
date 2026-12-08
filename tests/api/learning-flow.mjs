@@ -1,25 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
-import { assert, queryRows, PendingCase } from '../sql/harness.mjs';
-import { createFixture, cleanupFixture, value, addSubmission } from '../sql/tv05-fixture.mjs';
+import { assert, queryRows } from '../sql/harness.mjs';
+import { createFixture, cleanupFixture, value, addSubmission } from '../sql/learning-fixture.mjs';
 
 const csrfOf = html => html.match(/name="_csrf" value="([a-f0-9]+)"/)?.[1];
 const cookieOf = res => (res.headers.getSetCookie()[0] || '').split(';')[0];
 
 async function checked(response, status, step) {
   const html = await response.text();
-  if (response.status === 501) {
-    const dependency = html.match(/(?:sp|fn|tr)_[A-Za-z_]+ chờ T\d\d trong [^<]+/);
-    throw new PendingCase('TC40: ' + step + ' bị chặn bởi ' + (dependency?.[0] || 'phần phụ thuộc chưa triển khai'));
-  }
   assert.equal(response.status, status, step + ': HTTP ' + response.status + ' ' + html.slice(-1200));
   return html;
 }
 
 // Cùng một kịch bản được gọi từ SQL runner TC40 và bộ HTTP, không mock procedure.
-export const runTV05Flow = () => exerciseFlow(false);
-// Kiểm riêng T28: fixture dựng bằng DML, thao tác chấm/công bố/xem vẫn qua HTTP thật.
-export const runTV05Grading = () => exerciseFlow(true);
+export const runLearningFlow = () => exerciseFlow(false);
+// Kiểm riêng chấm điểm, công bố và xem điểm qua HTTP.
+export const runGradingFlow = () => exerciseFlow(true);
 
 async function exerciseFlow(gradingOnly) {
   const env = parseEnv(readFileSync(new URL('../../.env', import.meta.url), 'utf8'));
@@ -65,7 +61,7 @@ async function exerciseFlow(gradingOnly) {
     const enrollment = Number(enrollments[0][0]);
     for (const attempt of [1,2]) {
       if (gradingOnly) addSubmission(f, { attempt, offset: -604810 + attempt });
-      else await post(student, '/submissions', { assignment: f.assignment, fileName: `tv05-${attempt}.sql`,
+      else await post(student, '/submissions', { assignment: f.assignment, fileName: `submission-${attempt}.sql`,
           fileURL: `https://example.org/${f.tag}/${attempt}.sql`, fileSize: attempt * 128,
           actor: f.outsider, student: f.peer }); // Hai trường giả phải bị bỏ qua.
     }
@@ -78,7 +74,7 @@ async function exerciseFlow(gradingOnly) {
       assert.equal(counterBeforeGrade, '2');
       assert.deepEqual(queryRows(`SELECT sf.FileName,sf.FileSize FROM SubmissionFile sf JOIN Submission s
         ON s.SubmissionID=sf.SubmissionID WHERE s.AssignmentID=${f.assignment} ORDER BY s.AttemptNo,sf.FileNo;`),
-      [['tv05-1.sql','128'],['tv05-2.sql','256']]);
+      [['submission-1.sql','128'],['submission-2.sql','256']]);
     }
     const history = await get(student, '/assignments');
     for (const [id,attempt] of attempts) {

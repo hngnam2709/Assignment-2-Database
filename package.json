@@ -1,14 +1,13 @@
 {
-  "name": "lms-btl2-starter",
+  "name": "lms-btl2",
   "version": "0.1.0",
   "private": true,
-  "description": "Khung thực hành Hệ CSDL BTL2 cho nhóm 5 người",
+  "description": "Hệ quản lý học tập LMS cho Bài tập lớn 2 Hệ cơ sở dữ liệu",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node web/src/server.cjs",
     "setup": "node scripts/setup.mjs",
-    "todo": "node scripts/todo.mjs",
-    "test": "node --test tests/unit/starter.test.cjs",
+    "test": "node --test tests/unit/validation.test.cjs",
     "test:db": "node tests/sql/run.mjs",
     "test:web": "node --test tests/api/web.test.mjs"
   },

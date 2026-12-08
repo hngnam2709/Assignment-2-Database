@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import { mysql, queryRows } from '../../scripts/mysql.mjs';
 
 export { assert, mysql, queryRows };
-export class PendingCase extends Error {}
-export function pending(id) { throw new PendingCase(id + ' chưa có phần chạy và assertion.'); }
 export function expectSqlError(sql, expectedCode) {
   let error;
   try { mysql(sql); } catch (err) { error = err; }

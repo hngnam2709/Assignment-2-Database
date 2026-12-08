@@ -31,7 +31,7 @@ function enrollmentRoutes(db) {
     await db.deleteEnrollment(req.actor.UserID, integer(req.params.id, 'Mã ghi danh'));
     res.redirect(303, '/enrollments?search=1');
   });
-  // T11/TV02: Các route GET/POST nối trực tiếp tới sp_SearchEnrollments và sp_Enrollment_Insert/Update/Delete; đối chiếu DB ở TC38.
+  // Các route GET/POST nối trực tiếp tới sp_SearchEnrollments và sp_Enrollment_Insert/Update/Delete; đối chiếu DB ở TC38.
   return router;
 }
 module.exports = { enrollmentRoutes };
